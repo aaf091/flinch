@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flinch: detect AI agents posing as people</title>
 <meta name="description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<link rel="canonical" href="https://flinchhq.dev/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314202b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%232f5bea'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Flinch">
+<meta property="og:title" content="Flinch: Humans flinch. Agents don't.">
+<meta property="og:description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<meta property="og:url" content="https://flinchhq.dev/">
+<meta property="og:image" content="https://flinchhq.dev/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Flinch: a curved human mouse path compared with a script's straight jumps between targets.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Flinch: Humans flinch. Agents don't.">
+<meta name="twitter:description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<meta name="twitter:image" content="https://flinchhq.dev/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
@@ -50,7 +65,7 @@
   .legend { display: flex; gap: 16px; font-size: 15px; color: var(--muted); }
   .legend i { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: 6px; border-top: 3px solid var(--human); }
   .legend i.a { border-top: 3px dashed var(--agent); }
-  .stage { position: relative; height: 380px; border-radius: 14px; background: #f1f4f7; overflow: hidden; touch-action: none; cursor: crosshair; }
+  .stage { position: relative; height: 380px; border-radius: 14px; background: #f1f4f7; overflow: hidden; touch-action: manipulation; cursor: crosshair; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .dot { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: var(--human); box-shadow: 0 0 0 8px rgba(47, 91, 234, .18); display: none; }
   .prompt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: 18px; pointer-events: none; }
@@ -151,7 +166,7 @@
         </div>
       </div>
 
-      <div class="test" aria-labelledby="test-title">
+      <div class="test" id="test" aria-labelledby="test-title">
         <div class="test-head">
           <h2 id="test-title">Try the flinch test</h2>
           <div class="legend" aria-hidden="true"><span><i></i>You</span><span><i class="a"></i>A script</span></div>
@@ -182,7 +197,7 @@
       <h2 class="sec" id="problem">AI agents now use software the way people do</h2>
       <p class="prose">They read the screen and drive a normal mouse and keyboard, so anywhere a platform pays for a real person doing something, an agent can fake it. Anti-cheat looks for cheat software on the machine, and web bot tools only verify agents that announce themselves. An agent driving an untouched app slips past both.</p>
       <ul class="facts">
-        <li><b>$8.5B a year</b><span>Activision's estimate of the game cheat economy, as cheats shift from software to agents.</span><br><a href="https://kantan.news/news/video-game-cheat-market-reaches-85-billion-annually">Source</a></li>
+        <li><b>$8.5B a year</b><span>Activision's estimate of the game cheat economy, from cheat subscriptions to account boosting and trading.</span><br><a href="https://www.techspot.com/news/113930-activision-global-video-game-cheat-market-could-worth.html">Source</a></li>
         <li><b>Coursework, automated</b><span>In February 2026 an agent called Einstein completed Canvas coursework for students until it was shut down.</span><br><a href="https://www.insidehighered.com/news/tech-innovation/artificial-intelligence/2026/02/26/agentic-ai-can-complete-whole-courses-now">Source</a></li>
         <li><b>Banks are blocking them</b><span>In October 2026 JPMorgan and Schwab said they block outside agents logging in as customers.</span><br><a href="https://www.americanbanker.com/news/schwab-blocks-unauthorized-ai-agents-points-clients-to-charley">Source</a></li>
       </ul>
@@ -193,7 +208,7 @@
       <p class="prose">A risk score, not a ban hammer. Studios see what we found and decide what to do, so no player is ever banned automatically.</p>
       <ol class="steps">
         <li><h3>Capture</h3><p>A light SDK records input timing and motion inside the app. Never key values, never what people type.</p></li>
-        <li><h3>Score</h3><p>Each session is scored as human, script or agent, in milliseconds.</p></li>
+        <li><h3>Score</h3><p>Each session is scored as human, script or agent in real time, while it's still running.</p></li>
         <li><h3>Challenge</h3><p>When risk is high, a surprise moment appears that people react to and agents fumble.</p></li>
         <li><h3>Decide</h3><p>The studio gets a score with reasons: allow, challenge, restrict or send to review.</p></li>
       </ol>
@@ -209,13 +224,13 @@
         <tr><td>Humanized script</td><td class="passed">Passed as human</td><td>Curved paths and random delays fool simple rules</td></tr>
         <tr><td>AI agent, smooth pointer</td><td class="passed">Passed as human</td><td>The evasive agent is the real target</td></tr>
       </table>
-      <p class="note">An early prototype test using rules only, before any trained model. Next we train on human sessions and report the catch rate at a false-positive rate studios accept.</p>
+      <p class="note">An early prototype test using rules only, before any trained model. Next we train on human sessions and report the catch rate at a false-positive rate studios accept. <a href="https://github.com/aaf091/flinch/tree/main/prototype">See the prototype code</a>.</p>
     </section>
 
     <section class="band" id="markets" aria-labelledby="markets-title">
       <h2 class="sec" id="markets-title">One detection core, three markets in order</h2>
       <div class="road">
-        <div class="now"><p class="when">Now</p><h3>Online games</h3><p>Agents farm currency and boost ranks. Studios feel the cost, and the data is the richest.</p></div>
+        <div class="now"><p class="when">Now</p><h3>Online games</h3><p>Agents farm currency and boost ranks. Studios feel the cost, and the data is the richest. We start with browser games, where our SDK runs today, then add Unity.</p></div>
         <div><p class="when">Next</p><h3>Learning platforms</h3><p>Agents complete coursework using students' own logins. We start with a Moodle plugin.</p></div>
         <div><p class="when">Later</p><h3>Smaller banks</h3><p>Agent logins, plus a check that the customer actually authorized them.</p></div>
       </div>
@@ -227,7 +242,7 @@
           <h2 class="sec" id="trust-title">We classify sessions, not people</h2>
         </div>
         <div>
-          <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are, and raw input is discarded after scoring.</p>
+          <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are. In production, raw input will be deleted once a session is scored.</p>
           <p>False positives hurt real people, including players who use assistive tools. So Flinch flags for review and never punishes on its own.</p>
         </div>
       </div>
@@ -238,7 +253,7 @@
       <p>Try Flinch in shadow mode: we score your sessions without blocking anything, then show you how much of your traffic looks like hidden agents. I'm also looking for a co-founder with game live-ops or trust-and-safety experience.</p>
       <div class="actions">
         <a class="btn" href="mailto:aadit.a.fadia@gmail.com?subject=Flinch%20shadow%20pilot">Email Aadit</a>
-        <a class="btn ghost" href="#">Back to the test</a>
+        <a class="btn ghost" href="#test">Back to the test</a>
       </div>
     </section>
   </main>

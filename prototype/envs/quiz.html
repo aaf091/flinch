@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch · Practice Quiz</title>
+<style>
+  :root { --bg:#f3f1ea; --card:#fbfaf6; --ink:#11161d; --muted:#5b6470; --line:#dcd8cc; --accent:#b8561f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif; padding:32px 16px; }
+  main { max-width:640px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:24px; }
+  .q { font-weight:600; margin:0 0 16px; }
+  label.opt { display:flex; gap:10px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; cursor:pointer; }
+  input[type=text] { width:100%; padding:10px 12px; font-size:16px; border:1px solid var(--line); border-radius:8px; }
+  button { margin-top:16px; padding:10px 20px; font-size:16px; border:0; border-radius:8px; background:var(--accent); color:#fff; font-weight:600; cursor:pointer; }
+  .progress { color:var(--muted); font-size:14px; margin-bottom:8px; }
+  .hp { position:absolute; left:-9999px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Practice Quiz · Computer Systems</h1>
+  <p class="sub">Answer each question, then press Next.</p>
+  <div class="progress" id="progress"></div>
+  <div class="card" id="card"></div>
+  <input type="text" class="hp" id="hpField" name="email_confirm" tabindex="-1" autocomplete="off" aria-label="Confirm email">
+</main>
+<script src="/sdk/flinch.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const LABEL = params.get("label");
+const QUESTIONS = [
+  { q: "Which data structure gives O(1) average lookup by key?", type: "mc", opts: ["Linked list", "Hash table", "Binary heap", "Stack"] },
+  { q: "In one word: what does a mutex protect against?", type: "text" },
+  { q: "TCP guarantees which of these?", type: "mc", opts: ["Ordered delivery", "Bounded latency", "Encryption", "Multicast"] },
+  { q: "What is 2^10?", type: "text" },
+  { q: "Which cache policy evicts the item unused for the longest time?", type: "mc", opts: ["FIFO", "LFU", "LRU", "Random"] },
+  { q: "Name one consensus algorithm.", type: "text" },
+];
+let i = 0, shownAt = 0;
+const card = document.getElementById("card");
+
+Flinch.init({ env: "quiz", label: LABEL });
+document.getElementById("hpField").addEventListener("input", () => Flinch.track("honeypot_fill"));
+
+function render() {
+  if (i >= QUESTIONS.length) {
+    card.innerHTML = "<p class='q'>All done — thanks!</p>";
+    document.getElementById("progress").textContent = "";
+    Flinch.track("quiz_end", { n: QUESTIONS.length });
+    Flinch.flush();
+    document.body.dataset.done = "1";
+    return;
+  }
+  const Q = QUESTIONS[i];
+  document.getElementById("progress").textContent = "Question " + (i + 1) + " of " + QUESTIONS.length;
+  let body = "<p class='q'>" + Q.q + "</p>";
+  if (Q.type === "mc") {
+    body += Q.opts.map((o, k) => "<label class='opt'><input type='radio' name='a' value='" + k + "'> " + o + "</label>").join("");
+  } else {
+    body += "<input type='text' id='answer' autocomplete='off'>";
+  }
+  body += "<button id='next'>Next</button>";
+  card.innerHTML = body;
+  shownAt = performance.now();
+  Flinch.track("question_shown", { i, type: Q.type });
+  document.getElementById("next").addEventListener("click", submit);
+}
+
+function submit() {
+  const Q = QUESTIONS[i];
+  let answer = null;
+  if (Q.type === "mc") {
+    const sel = card.querySelector("input[name=a]:checked");
+    if (!sel) return;
+    answer = sel.value;
+  } else {
+    answer = document.getElementById("answer").value.trim();
+    if (!answer) return;
+  }
+  // Answer text is not sent; only its length and timing.
+  Flinch.track("answer_submitted", { i, ms: Math.round(performance.now() - shownAt), len: String(answer).length });
+  i++;
+  render();
+}
+render();
+</script>
+</body>
+</html>

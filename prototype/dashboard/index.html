@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch · Live Sessions</title>
+<style>
+  :root { --bg:#11161d; --panel:#1c232d; --ink:#f3f1ea; --muted:#9aa4b2; --line:#2b3440;
+          --human:#4c8fd6; --script:#e0a03a; --agent:#e0564f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; padding:24px 16px; }
+  main { max-width:1100px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap; }
+  h1 { font-size:22px; margin:0; }
+  .muted { color:var(--muted); }
+  .hero { background:var(--panel); border-radius:14px; padding:24px; margin:16px 0 24px; display:grid; grid-template-columns: 1fr 1fr; gap:24px; }
+  @media (max-width:720px) { .hero { grid-template-columns:1fr; } }
+  .verdict { font-size:44px; font-weight:800; letter-spacing:1px; }
+  .bar { height:14px; background:var(--line); border-radius:7px; overflow:hidden; margin:6px 0 14px; }
+  .bar > i { display:block; height:100%; transition:width .4s ease; }
+  .row { display:flex; justify-content:space-between; font-size:14px; }
+  ul.reasons { margin:8px 0 0; padding-left:18px; color:var(--muted); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; font-size:12px; font-weight:600; color:#11161d; }
+  .tablewrap { overflow-x:auto; }
+  .ok { color:#3fb37f; } .bad { color:var(--agent); }
+  #auth { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  #auth[hidden] { display:none; }
+  #auth input, #auth button { font:inherit; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Flinch · live sessions</h1>
+    <span class="muted" id="status">connecting…</span>
+  </header>
+  <form id="auth" hidden>
+    <label for="adminToken">This server needs an admin token</label>
+    <input id="adminToken" type="password" autocomplete="off">
+    <button type="submit">Unlock</button>
+  </form>
+
+  <section class="hero" id="hero">
+    <div>
+      <div class="muted">Latest session <span id="hSid"></span></div>
+      <div class="verdict" id="hVerdict">—</div>
+      <div class="muted" id="hMeta"></div>
+      <ul class="reasons" id="hReasons"></ul>
+    </div>
+    <div>
+      <div class="row"><span>Human</span><span id="pH">–</span></div><div class="bar"><i id="bH" style="background:var(--human);width:0"></i></div>
+      <div class="row"><span>Script</span><span id="pS">–</span></div><div class="bar"><i id="bS" style="background:var(--script);width:0"></i></div>
+      <div class="row"><span>Agent</span><span id="pA">–</span></div><div class="bar"><i id="bA" style="background:var(--agent);width:0"></i></div>
+    </div>
+  </section>
+
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Session</th><th>Env</th><th>Ground truth</th><th>Events</th><th>Human</th><th>Script</th><th>Agent</th><th>Verdict</th><th>Action</th><th>Scorer</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  </div>
+</main>
+<script>
+const COLORS = { human:"var(--human)", script:"var(--script)", agent:"var(--agent)" };
+const pct = (x) => (x * 100).toFixed(0) + "%";
+const $ = (id) => document.getElementById(id);
+// Session fields (env, tier) come from clients, so everything is escaped before it touches the page.
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const color = (v) => COLORS[v] || "var(--muted)";
+
+let admin = "";
+try { admin = sessionStorage.getItem("flinchAdmin") || ""; } catch (_) {}
+$("auth").addEventListener("submit", (e) => {
+  e.preventDefault();
+  admin = $("adminToken").value.trim();
+  try { sessionStorage.setItem("flinchAdmin", admin); } catch (_) {}
+  tick();
+});
+
+async function tick() {
+  try {
+    const r = await fetch("/api/sessions?limit=30", { headers: admin ? { "x-flinch-admin": admin } : {} });
+    if (r.status === 401) {
+      $("auth").hidden = false;
+      $("status").textContent = admin ? "admin token rejected" : "admin token required";
+      return;
+    }
+    $("auth").hidden = true;
+    const data = await r.json();
+    $("status").textContent = data.length + " sessions · updated " + new Date().toLocaleTimeString();
+    render(data);
+  } catch (e) {
+    $("status").textContent = "server unreachable";
+  }
+}
+
+function render(data) {
+  if (data.length) {
+    const s = data[0];
+    $("hSid").textContent = s.sid + " · " + s.env;
+    $("hVerdict").textContent = s.verdict.toUpperCase();
+    $("hVerdict").style.color = color(s.verdict);
+    $("hMeta").textContent = s.n_events + " events · action: " + s.action + (s.label ? " · ground truth: " + s.label : "");
+    $("hReasons").replaceChildren(...(s.reasons || []).map((r) => Object.assign(document.createElement("li"), { textContent: r })));
+    for (const [k, id] of [["human","H"],["script","S"],["agent","A"]]) {
+      $("p" + id).textContent = pct(s.p[k]);
+      $("b" + id).style.width = pct(s.p[k]);
+    }
+  }
+  $("rows").innerHTML = data.map((s) => {
+    const right = s.label ? (s.label === s.verdict ? " <span class='ok'>✓</span>" : " <span class='bad'>✗</span>") : "";
+    return "<tr><td>" + esc(s.sid) + "</td><td>" + esc(s.env) + "</td><td>" + esc(s.label || "–") + (s.tier ? " · " + esc(s.tier) : "") +
+      "</td><td>" + esc(s.n_events) + "</td><td>" + pct(s.p.human) + "</td><td>" + pct(s.p.script) + "</td><td>" + pct(s.p.agent) +
+      "</td><td><span class='pill' style='background:" + color(s.verdict) + "'>" + esc(s.verdict) + "</span>" + right +
+      "</td><td>" + esc(s.action) + "</td><td>" + esc(s.source) + "</td></tr>";
+  }).join("");
+}
+setInterval(tick, 1000);
+tick();
+</script>
+</body>
+</html>

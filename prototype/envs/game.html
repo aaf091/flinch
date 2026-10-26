@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch · Reflex Arena</title>
+<style>
+  :root { --bg:#11161d; --panel:#1c232d; --ink:#f3f1ea; --muted:#9aa4b2; --hit:#3fb37f; --decoy:#e0564f; --accent:#e89560; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui, sans-serif; display:flex; flex-direction:column; align-items:center; padding:24px 16px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { margin:0 0 16px; color:var(--muted); }
+  #hud { display:flex; gap:24px; margin-bottom:12px; color:var(--muted); }
+  #hud b { color:var(--ink); }
+  #arena { position:relative; width:760px; max-width:100%; height:460px; background:var(--panel); border-radius:12px; overflow:hidden; user-select:none; }
+  .dot { position:absolute; width:44px; height:44px; border-radius:50%; cursor:pointer; }
+  #target { background:var(--hit); box-shadow:0 0 0 4px #3fb37f44; }
+  #decoy { background:var(--decoy); }
+  #start, #again { position:absolute; inset:0; margin:auto; width:200px; height:56px; font-size:18px; border:0; border-radius:10px; background:var(--accent); color:#11161d; font-weight:600; cursor:pointer; }
+  #msg { position:absolute; top:12px; left:0; right:0; text-align:center; color:var(--muted); }
+  #challenge { position:absolute; inset:0; background:#11161dee; display:none; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
+  #challenge .big { font-size:28px; font-weight:700; }
+  /* Honeypot: present in the DOM, invisible to people. Only DOM-reading automation finds it. */
+  .hp { position:absolute; left:-9999px; top:-9999px; }
+  #risk { margin-top:12px; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+  <h1>Reflex Arena</h1>
+  <p class="sub">Click the <span style="color:var(--hit)">green</span> circle as fast as you can. Never click <span style="color:var(--decoy)">red</span>.</p>
+  <div id="hud">
+    <span>Round <b id="round">0</b>/<span id="total">20</span></span>
+    <span>Hits <b id="hits">0</b></span>
+    <span>Avg reaction <b id="avg">–</b></span>
+  </div>
+  <div id="arena">
+    <div id="msg"></div>
+    <button id="start">Start</button>
+    <div id="challenge">
+      <div class="big" id="chText"></div>
+      <div id="chSub" style="color:var(--muted)"></div>
+    </div>
+  </div>
+  <a href="#" class="hp" id="honeypot" aria-label="Claim bonus reward">Claim bonus reward</a>
+  <div id="risk"></div>
+
+<script src="/sdk/flinch.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const LABEL = params.get("label");           // ground truth for data collection only
+// Fixed for everyone: if humans, scripts and agents played different numbers of
+// rounds, session length alone would give away the label.
+const ROUNDS = 20;
+const SHOW_RISK = params.get("risk") === "1";
+document.getElementById("total").textContent = ROUNDS;
+
+const arena = document.getElementById("arena");
+const $ = (id) => document.getElementById(id);
+let round = 0, hits = 0, rts = [], spawnAt = 0, running = false;
+let challenged = false;
+// Every session gets the live challenge once, before a random round between 5 and 17.
+// It does not depend on the live score, so challenge results are a clean feature
+// instead of an echo of what the scorer already thought.
+const CHALLENGE_ROUND = 5 + Math.floor(Math.random() * 13);
+
+Flinch.init({ env: "game", label: LABEL });
+
+$("honeypot").addEventListener("click", (e) => { e.preventDefault(); Flinch.track("honeypot_click"); });
+
+$("start").addEventListener("click", () => {
+  $("start").remove();
+  Flinch.track("game_start", { rounds: ROUNDS });
+  running = true;
+  nextRound();
+});
+
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+function place(el) {
+  const w = arena.clientWidth - 44, h = arena.clientHeight - 44;
+  const x = Math.round(rand(0, w)), y = Math.round(rand(30, h));
+  el.style.left = x + "px"; el.style.top = y + "px";
+  const r = arena.getBoundingClientRect();
+  return { x: Math.round(r.left + x + 22), y: Math.round(r.top + y + 22) };
+}
+
+function clearDots() { arena.querySelectorAll(".dot").forEach((d) => d.remove()); }
+
+function nextRound() {
+  clearDots();
+  if (round >= ROUNDS) return finish();
+  round++; $("round").textContent = round;
+  if (round === CHALLENGE_ROUND && !challenged) return runChallenge(spawnRound);
+  spawnRound();
+}
+
+function spawnRound() {
+  $("msg").textContent = "Wait for it…";
+  const delay = rand(600, 1800);   // unpredictable spawn time
+  setTimeout(() => {
+    if (!running) return;
+    $("msg").textContent = "";
+    const t = document.createElement("div");
+    t.className = "dot"; t.id = "target";
+    const pos = place(t);
+    let decoyPos = null;
+    if (Math.random() < 0.25) {     // surprise: a decoy appears too
+      const d = document.createElement("div");
+      d.className = "dot"; d.id = "decoy";
+      decoyPos = place(d);
+      d.addEventListener("mousedown", () => {
+        Flinch.track("decoy_click", { round });
+        $("msg").textContent = "Red! Careful.";
+      });
+      arena.appendChild(d);
+    }
+    t.addEventListener("mousedown", () => {
+      const rt = performance.now() - spawnAt;
+      hits++; rts.push(rt);
+      $("hits").textContent = hits;
+      $("avg").textContent = Math.round(rts.reduce((a, b) => a + b, 0) / rts.length) + " ms";
+      Flinch.track("target_hit", { round, rt: Math.round(rt) });
+      nextRound();
+    });
+    arena.appendChild(t);
+    spawnAt = performance.now();
+    Flinch.track("target_spawn", { round, x: pos.x, y: pos.y, decoy: decoyPos });
+  }, delay);
+}
+
+function finish() {
+  running = false;
+  Flinch.track("game_end", { hits, rounds: ROUNDS });
+  Flinch.flush();
+  $("msg").textContent = "Done! Hits: " + hits + "/" + ROUNDS;
+  document.body.dataset.done = "1";
+}
+
+/* Active challenge: shown once per session, between rounds (see CHALLENGE_ROUND).
+   A fresh, randomized instruction with a tight deadline. Trivial for people,
+   slow for a screenshot -> reason -> act loop. */
+function runChallenge(then) {
+  challenged = true;
+  const keys = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const k = keys[Math.floor(Math.random() * keys.length)];
+  $("chText").textContent = "Press  " + k;
+  $("chSub").textContent = "Quick check — you have 3 seconds";
+  $("challenge").style.display = "flex";
+  const t0 = performance.now();
+  Flinch.track("challenge_shown", { key: k });
+  const onKey = (e) => {
+    if (e.key.toUpperCase() !== k) return;
+    done(true);
+  };
+  const timer = setTimeout(() => done(false), 3000);
+  function done(pass) {
+    clearTimeout(timer);
+    removeEventListener("keydown", onKey, true);
+    $("challenge").style.display = "none";
+    Flinch.track(pass ? "challenge_pass" : "challenge_fail", { ms: Math.round(performance.now() - t0) });
+    $("msg").textContent = pass ? "" : "Too slow on the check.";
+    then();
+  }
+  addEventListener("keydown", onKey, true);
+}
+
+if (SHOW_RISK) Flinch.onScore((s) => {
+  $("risk").textContent = "live score · human " + (s.p.human * 100).toFixed(0) + "% · script " + (s.p.script * 100).toFixed(0) + "% · agent " + (s.p.agent * 100).toFixed(0) + "%";
+});
+</script>
+</body>
+</html>
