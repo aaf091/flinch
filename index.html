@@ -245,7 +245,7 @@
 
   <footer>
     <span>© 2026 Flinch</span>
-    <span>Built by Aadit Fadia</span>
+    <span>Built by Aadit, NYU Tandon MS Computer Engineering</span>
   </footer>
 </div>
 
@@ -267,13 +267,14 @@
 
   let W = 0, H = 0, trail = [], running = false, round = 0;
   let target = null, spawnAt = 0, pathPts = [], rts = [], ratios = [], timer = null;
+  let targets = [], startPt = null, lastBot = null;
 
   function resize() {
     const r = stage.getBoundingClientRect(), d = devicePixelRatio || 1;
     W = r.width; H = r.height;
     cv.width = W * d; cv.height = H * d;
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    draw();
+    draw(lastBot);
   }
   addEventListener("resize", resize);
 
@@ -295,6 +296,11 @@
       for (const [a, b] of botSegs) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
       ctx.setLineDash([]);
     }
+    if (!running && targets.length) {
+      // Mark where each dot appeared, so both paths can be compared against the same targets.
+      ctx.strokeStyle = HUMAN; ctx.lineWidth = 2;
+      for (const t of targets) { ctx.beginPath(); ctx.arc(t.x, t.y, 12, 0, Math.PI * 2); ctx.stroke(); }
+    }
   }
 
   stage.addEventListener("pointermove", (e) => {
@@ -311,6 +317,8 @@
     dot.style.left = target.x + "px"; dot.style.top = target.y + "px"; dot.style.display = "block";
     spawnAt = performance.now();
     pathPts = trail.length ? [trail[trail.length - 1]] : [];
+    if (!targets.length) startPt = pathPts[0] || null;
+    targets.push({ x: target.x, y: target.y });
     status.textContent = "Round " + round + " of " + ROUNDS + ": click the dot.";
   }
 
@@ -341,10 +349,9 @@
     timer = setTimeout(spawn, 700 + Math.random() * 1300);
   }
 
-  let lastBot = null;
   startBtn.addEventListener("click", () => {
     clearTimeout(timer);
-    running = true; round = 0; rts = []; ratios = []; trail = []; lastBot = null;
+    running = true; round = 0; rts = []; ratios = []; trail = []; lastBot = null; targets = []; startPt = null;
     results.style.display = "none"; prompt.style.display = "none";
     startBtn.disabled = true; startBtn.textContent = "Running";
     draw(); stage.focus({ preventScroll: true });
@@ -368,11 +375,10 @@
       ? "That looked human: your reactions varied and your hand took a curved path. A script reacts in the same few milliseconds every time and jumps straight to the target."
       : "Hmm, that looked a little mechanical. Real sessions are noisier than this, and so are the signals Flinch combines; no single test decides.";
     results.style.display = "block";
-    status.textContent = "Done. The dashed line shows how a script would have moved.";
+    status.textContent = "Done. The circles mark the five dots; the dashed line is how a script would have jumped between them.";
 
-    // Show how a script would have covered the same targets: straight, instant jumps.
-    const pts = [];
-    for (let i = 0; i < ROUNDS + 1; i++) pts.push({ x: 40 + Math.random() * (W - 80), y: 40 + Math.random() * (H - 80) });
+    // Show how a script would have covered the same dots: straight, instant jumps from one to the next.
+    const pts = (startPt ? [startPt] : []).concat(targets);
     const segs = pts.slice(1).map((p, i) => [pts[i], p]);
     if (reduce) { lastBot = segs; draw(segs); return; }
     let k = 0;
