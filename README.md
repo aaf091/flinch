@@ -1,2 +1,2 @@
 # flinch
-Detecing agents from behavior
+Detecting agents from behavior
