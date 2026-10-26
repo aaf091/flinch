@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch: detect AI agents posing as people</title>
+<meta name="description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #edf0f3;
+    --surface: #fafbfc;
+    --ink: #14202b;
+    --muted: #4e5b68;
+    --line: #cbd3db;
+    --human: #2f5bea;
+    --agent: #c98a00;
+    --agent-soft: #f2a900;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    --text: "Atkinson Hyperlegible", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.6 var(--text); }
+  a { color: var(--human); text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible, .stage:focus-visible { outline: 3px solid var(--human); outline-offset: 3px; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  header.top { display: flex; justify-content: space-between; align-items: center; padding: 28px 0; }
+  .mark { font: 800 26px/1 var(--mono); letter-spacing: -0.5px; color: var(--ink); text-decoration: none; }
+  nav a { color: var(--ink); text-decoration: none; margin-left: 28px; font-size: 17px; }
+  nav a:hover { color: var(--human); }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: 5fr 6fr; gap: 56px; align-items: start; padding: 40px 0 96px; }
+  h1 { font: 800 clamp(44px, 6.4vw, 84px)/1.02 var(--mono); letter-spacing: -2px; margin: 0 0 28px; }
+  .lede { font-size: 21px; color: var(--muted); max-width: 30em; margin: 0 0 32px; }
+  .btn { display: inline-block; font: 700 18px/1 var(--text); padding: 16px 24px; border-radius: 999px; border: 2px solid var(--ink); background: var(--ink); color: var(--surface); text-decoration: none; cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--ink); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+  .textlink { font-weight: 700; color: var(--ink); }
+
+  /* The flinch test */
+  .test { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
+  .test-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  .test-head h2 { font: 700 20px/1.2 var(--mono); margin: 0; }
+  .legend { display: flex; gap: 16px; font-size: 15px; color: var(--muted); }
+  .legend i { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: 6px; border-top: 3px solid var(--human); }
+  .legend i.a { border-top: 3px dashed var(--agent); }
+  .stage { position: relative; height: 380px; border-radius: 14px; background: #f1f4f7; overflow: hidden; touch-action: none; cursor: crosshair; }
+  .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .dot { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: var(--human); box-shadow: 0 0 0 8px rgba(47, 91, 234, .18); display: none; }
+  .prompt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: 18px; pointer-events: none; }
+  .test-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+  .status { font-size: 16px; color: var(--muted); margin: 0; }
+  .results { display: none; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .results table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .results th, .results td { text-align: left; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .results th { font-weight: 400; color: var(--muted); }
+  .results td.you { color: var(--human); font-weight: 700; }
+  .results td.bot { color: var(--agent); font-weight: 700; }
+  .verdict { margin: 14px 0 0; font-size: 17px; }
+  .fine { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
+
+  /* Sections */
+  section.band { padding: 88px 0; border-top: 1px solid var(--line); }
+  h2.sec { font: 800 clamp(30px, 3.6vw, 44px)/1.12 var(--mono); letter-spacing: -1px; margin: 0 0 20px; max-width: 22ch; }
+  .prose { max-width: 38em; color: var(--muted); font-size: 19px; margin: 0 0 40px; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 0; padding: 0; list-style: none; }
+  .facts li { border-left: 3px solid var(--ink); padding-left: 18px; }
+  .facts b { display: block; font: 700 22px/1.25 var(--mono); margin-bottom: 8px; }
+  .facts span { color: var(--muted); font-size: 17px; }
+  .facts a { font-size: 15px; }
+
+  ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  ol.steps li { counter-increment: s; padding: 0 24px 0 0; position: relative; }
+  ol.steps li::before { content: counter(s); display: block; font: 800 44px/1 var(--mono); color: var(--human); margin-bottom: 14px; }
+  ol.steps li + li { padding-left: 24px; border-left: 1px solid var(--line); }
+  ol.steps h3 { font: 700 20px/1.3 var(--mono); margin: 0 0 8px; }
+  ol.steps p { margin: 0; color: var(--muted); font-size: 17px; }
+
+  table.tests { width: 100%; border-collapse: collapse; font-size: 18px; }
+  table.tests th, table.tests td { text-align: left; padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.tests th { font-weight: 400; color: var(--muted); font-size: 16px; }
+  .caught { color: var(--human); font-weight: 700; }
+  .passed { color: #9a6700; font-weight: 700; }
+  .note { color: var(--muted); font-size: 16px; margin-top: 18px; max-width: 40em; }
+
+  .road { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+  .road div { padding: 24px 24px 24px 0; }
+  .road div + div { padding-left: 24px; border-left: 1px solid var(--line); }
+  .road .when { font: 700 16px/1 var(--mono); color: var(--muted); margin: 0 0 12px; }
+  .road .now .when { color: var(--human); }
+  .road h3 { font: 700 22px/1.25 var(--mono); margin: 0 0 8px; }
+  .road p { margin: 0; color: var(--muted); font-size: 17px; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+  .split p { color: var(--muted); font-size: 18px; margin: 0 0 14px; }
+  .split h3 { font: 700 22px/1.25 var(--mono); margin: 0 0 12px; }
+
+  .cta { background: var(--ink); color: var(--surface); border-radius: 24px; padding: 56px; margin: 88px 0; }
+  .cta h2 { font: 800 clamp(28px, 3.4vw, 42px)/1.15 var(--mono); margin: 0 0 16px; letter-spacing: -1px; max-width: 24ch; }
+  .cta p { color: #c7d0da; max-width: 36em; margin: 0 0 28px; font-size: 19px; }
+  .cta .btn { background: var(--surface); color: var(--ink); border-color: var(--surface); }
+  .cta .btn.ghost { background: transparent; color: var(--surface); }
+  .cta a:focus-visible { outline-color: var(--surface); }
+
+  footer { padding: 0 0 48px; color: var(--muted); font-size: 15px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; gap: 40px; padding-bottom: 72px; }
+    .facts, .split { grid-template-columns: 1fr; gap: 28px; }
+    ol.steps, .road { grid-template-columns: 1fr 1fr; row-gap: 32px; }
+    ol.steps li:nth-child(3), .road div:nth-child(3) { padding-left: 0; border-left: 0; }
+  }
+  @media (max-width: 560px) {
+    body { font-size: 17px; }
+    nav a { margin-left: 16px; font-size: 16px; }
+    nav a.hide-sm { display: none; }
+    .stage { height: 300px; }
+    ol.steps, .road { grid-template-columns: 1fr; }
+    ol.steps li + li, .road div + div { padding-left: 0; border-left: 0; }
+    .cta { padding: 32px 24px; }
+    table.tests { font-size: 16px; }
+    .legend { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="mark" href="#">flinch</a>
+    <nav aria-label="Main">
+      <a class="hide-sm" href="#how">How it works</a>
+      <a class="hide-sm" href="#markets">Markets</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Humans flinch. Agents don't.</h1>
+        <p class="lede">Flinch detects AI agents posing as real people inside apps, starting with online games. It reads how a session moves and reacts, and when something seems off, it adds a surprise that only a person handles naturally.</p>
+        <div class="actions">
+          <a class="btn" href="#contact">Run a free shadow pilot</a>
+          <a class="textlink" href="#how">See how it works</a>
+        </div>
+      </div>
+
+      <div class="test" aria-labelledby="test-title">
+        <div class="test-head">
+          <h2 id="test-title">Try the flinch test</h2>
+          <div class="legend" aria-hidden="true"><span><i></i>You</span><span><i class="a"></i>A script</span></div>
+        </div>
+        <div class="stage" id="stage" tabindex="0" aria-describedby="status">
+          <canvas id="cv"></canvas>
+          <div class="dot" id="dot"></div>
+          <div class="prompt" id="prompt">Press Start, then click each blue dot as soon as it appears.</div>
+        </div>
+        <div class="test-foot">
+          <p class="status" id="status" aria-live="polite">Five rounds. Keyboard users can press Space when the dot appears.</p>
+          <button class="btn" id="start" type="button">Start</button>
+        </div>
+        <div class="results" id="results">
+          <table>
+            <tr><th scope="col">Signal</th><th scope="col">You</th><th scope="col">Typical script</th></tr>
+            <tr><th scope="row">Median reaction</th><td class="you" id="r-rt">–</td><td class="bot">40 ms</td></tr>
+            <tr><th scope="row">Reaction variation</th><td class="you" id="r-cv">–</td><td class="bot">near 0%</td></tr>
+            <tr><th scope="row">Path vs straight line</th><td class="you" id="r-path">–</td><td class="bot">+0% (teleports)</td></tr>
+          </table>
+          <p class="verdict" id="verdict"></p>
+          <p class="fine">A toy version of three signals Flinch uses. It runs only in your browser, and nothing is sent anywhere.</p>
+        </div>
+      </div>
+    </div>
+
+    <section class="band" aria-labelledby="problem">
+      <h2 class="sec" id="problem">AI agents now use software the way people do</h2>
+      <p class="prose">They read the screen and drive a normal mouse and keyboard, so anywhere a platform pays for a real person doing something, an agent can fake it. Anti-cheat looks for cheat software on the machine, and web bot tools only verify agents that announce themselves. An agent driving an untouched app slips past both.</p>
+      <ul class="facts">
+        <li><b>$8.5B a year</b><span>Activision's estimate of the game cheat economy, as cheats shift from software to agents.</span><br><a href="https://kantan.news/news/video-game-cheat-market-reaches-85-billion-annually">Source</a></li>
+        <li><b>Coursework, automated</b><span>In February 2026 an agent called Einstein completed Canvas coursework for students until it was shut down.</span><br><a href="https://www.insidehighered.com/news/tech-innovation/artificial-intelligence/2026/02/26/agentic-ai-can-complete-whole-courses-now">Source</a></li>
+        <li><b>Banks are blocking them</b><span>In October 2026 JPMorgan and Schwab said they block outside agents logging in as customers.</span><br><a href="https://www.americanbanker.com/news/schwab-blocks-unauthorized-ai-agents-points-clients-to-charley">Source</a></li>
+      </ul>
+    </section>
+
+    <section class="band" id="how" aria-labelledby="how-title">
+      <h2 class="sec" id="how-title">How Flinch works</h2>
+      <p class="prose">A risk score, not a ban hammer. Studios see what we found and decide what to do, so no player is ever banned automatically.</p>
+      <ol class="steps">
+        <li><h3>Capture</h3><p>A light SDK records input timing and motion inside the app. Never key values, never what people type.</p></li>
+        <li><h3>Score</h3><p>Each session is scored as human, script or agent, in milliseconds.</p></li>
+        <li><h3>Challenge</h3><p>When risk is high, a surprise moment appears that people react to and agents fumble.</p></li>
+        <li><h3>Decide</h3><p>The studio gets a score with reasons: allow, challenge, restrict or send to review.</p></li>
+      </ol>
+    </section>
+
+    <section class="band" aria-labelledby="tests-title">
+      <h2 class="sec" id="tests-title">What our first tests show</h2>
+      <p class="prose">We attack our own detector with a zoo of bots and AI agents. Simple rules already catch the lazy ones. The careful ones are the reason Flinch exists.</p>
+      <table class="tests">
+        <tr><th scope="col">Attacker</th><th scope="col">Result</th><th scope="col">What gave it away</th></tr>
+        <tr><td>Naive script</td><td class="caught">Caught</td><td>Teleporting clicks and superhuman reactions</td></tr>
+        <tr><td>AI agent, jumping pointer</td><td class="caught">Caught</td><td>No movement before clicks; failed the live challenge</td></tr>
+        <tr><td>Humanized script</td><td class="passed">Passed as human</td><td>Curved paths and random delays fool simple rules</td></tr>
+        <tr><td>AI agent, smooth pointer</td><td class="passed">Passed as human</td><td>The evasive agent is the real target</td></tr>
+      </table>
+      <p class="note">An early prototype test using rules only, before any trained model. Next we train on human sessions and report the catch rate at a false-positive rate studios accept.</p>
+    </section>
+
+    <section class="band" id="markets" aria-labelledby="markets-title">
+      <h2 class="sec" id="markets-title">One detection core, three markets in order</h2>
+      <div class="road">
+        <div class="now"><p class="when">Now</p><h3>Online games</h3><p>Agents farm currency and boost ranks. Studios feel the cost, and the data is the richest.</p></div>
+        <div><p class="when">Next</p><h3>Learning platforms</h3><p>Agents complete coursework using students' own logins. We start with a Moodle plugin.</p></div>
+        <div><p class="when">Later</p><h3>Smaller banks</h3><p>Agent logins, plus a check that the customer actually authorized them.</p></div>
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="trust-title">
+      <div class="split">
+        <div>
+          <h2 class="sec" id="trust-title">We classify sessions, not people</h2>
+        </div>
+        <div>
+          <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are, and raw input is discarded after scoring.</p>
+          <p>False positives hurt real people, including players who use assistive tools. So Flinch flags for review and never punishes on its own.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" id="contact" aria-labelledby="contact-title">
+      <h2 id="contact-title">Running an online game with a bot problem?</h2>
+      <p>Try Flinch in shadow mode: we score your sessions without blocking anything, then show you how much of your traffic looks like hidden agents. I'm also looking for a co-founder with game live-ops or trust-and-safety experience.</p>
+      <div class="actions">
+        <a class="btn" href="mailto:aadit.a.fadia@gmail.com?subject=Flinch%20shadow%20pilot">Email Aadit</a>
+        <a class="btn ghost" href="#">Back to the test</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>© 2026 Flinch</span>
+    <span>Built by Aadit, NYU Tandon MS Computer Engineering</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const ROUNDS = 5;
+  const stage = document.getElementById("stage");
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  const dot = document.getElementById("dot");
+  const prompt = document.getElementById("prompt");
+  const status = document.getElementById("status");
+  const startBtn = document.getElementById("start");
+  const results = document.getElementById("results");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const css = getComputedStyle(document.documentElement);
+  const HUMAN = css.getPropertyValue("--human").trim();
+  const AGENT = css.getPropertyValue("--agent-soft").trim();
+
+  let W = 0, H = 0, trail = [], running = false, round = 0;
+  let target = null, spawnAt = 0, pathPts = [], rts = [], ratios = [], timer = null;
+
+  function resize() {
+    const r = stage.getBoundingClientRect(), d = devicePixelRatio || 1;
+    W = r.width; H = r.height;
+    cv.width = W * d; cv.height = H * d;
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    draw();
+  }
+  addEventListener("resize", resize);
+
+  function local(e) {
+    const r = stage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() };
+  }
+
+  function draw(botSegs) {
+    ctx.clearRect(0, 0, W, H);
+    if (trail.length > 1) {
+      ctx.strokeStyle = HUMAN; ctx.lineWidth = 2.5; ctx.lineJoin = ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(trail[0].x, trail[0].y);
+      for (const p of trail) ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+    if (botSegs) {
+      ctx.strokeStyle = AGENT; ctx.lineWidth = 3; ctx.setLineDash([10, 8]);
+      for (const [a, b] of botSegs) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+  }
+
+  stage.addEventListener("pointermove", (e) => {
+    const p = local(e);
+    trail.push(p);
+    if (trail.length > 600) trail.shift();
+    if (target) pathPts.push(p);
+    if (!running || target) draw(lastBot);
+  });
+
+  function spawn() {
+    const pad = 40;
+    target = { x: pad + Math.random() * (W - 2 * pad), y: pad + Math.random() * (H - 2 * pad) };
+    dot.style.left = target.x + "px"; dot.style.top = target.y + "px"; dot.style.display = "block";
+    spawnAt = performance.now();
+    pathPts = trail.length ? [trail[trail.length - 1]] : [];
+    status.textContent = "Round " + round + " of " + ROUNDS + ": click the dot.";
+  }
+
+  function hit(point) {
+    if (!target) return;
+    const rt = performance.now() - spawnAt;
+    rts.push(rt);
+    if (point && pathPts.length > 1) {
+      const pts = pathPts.concat([point]);
+      let len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      const chord = Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y);
+      if (chord > 30) ratios.push(len / chord);
+    }
+    target = null; dot.style.display = "none";
+    next();
+  }
+
+  dot.addEventListener("pointerdown", (e) => { e.preventDefault(); hit(local(e)); });
+  stage.addEventListener("keydown", (e) => {
+    if (e.code === "Space") { e.preventDefault(); if (target) hit(null); }
+  });
+
+  function next() {
+    if (round >= ROUNDS) return finish();
+    round++;
+    status.textContent = "Round " + round + " of " + ROUNDS + ": wait for it…";
+    timer = setTimeout(spawn, 700 + Math.random() * 1300);
+  }
+
+  let lastBot = null;
+  startBtn.addEventListener("click", () => {
+    clearTimeout(timer);
+    running = true; round = 0; rts = []; ratios = []; trail = []; lastBot = null;
+    results.style.display = "none"; prompt.style.display = "none";
+    startBtn.disabled = true; startBtn.textContent = "Running";
+    draw(); stage.focus({ preventScroll: true });
+    next();
+  });
+
+  const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const cvOf = (a) => { const m = a.reduce((x, y) => x + y, 0) / a.length; const sd = Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / a.length); return m ? sd / m : 0; };
+
+  function finish() {
+    running = false;
+    startBtn.disabled = false; startBtn.textContent = "Try again";
+    const rt = median(rts), v = cvOf(rts);
+    const extra = ratios.length ? (ratios.reduce((x, y) => x + y, 0) / ratios.length - 1) : null;
+    document.getElementById("r-rt").textContent = Math.round(rt) + " ms";
+    document.getElementById("r-cv").textContent = Math.round(v * 100) + "%";
+    document.getElementById("r-path").textContent = extra === null ? "No mouse path" : "+" + Math.round(extra * 100) + "%";
+
+    const humanish = rt > 150 && rt < 2500 && v > 0.08 && (extra === null || extra > 0.02);
+    document.getElementById("verdict").textContent = humanish
+      ? "That looked human: your reactions varied and your hand took a curved path. A script reacts in the same few milliseconds every time and jumps straight to the target."
+      : "Hmm, that looked a little mechanical. Real sessions are noisier than this, and so are the signals Flinch combines; no single test decides.";
+    results.style.display = "block";
+    status.textContent = "Done. The dashed line shows how a script would have moved.";
+
+    // Show how a script would have covered the same targets: straight, instant jumps.
+    const pts = [];
+    for (let i = 0; i < ROUNDS + 1; i++) pts.push({ x: 40 + Math.random() * (W - 80), y: 40 + Math.random() * (H - 80) });
+    const segs = pts.slice(1).map((p, i) => [pts[i], p]);
+    if (reduce) { lastBot = segs; draw(segs); return; }
+    let k = 0;
+    const step = () => { k++; lastBot = segs.slice(0, k); draw(lastBot); if (k < segs.length) setTimeout(step, 140); };
+    step();
+  }
+
+  resize();
+})();
+</script>
+</body>
+</html>
