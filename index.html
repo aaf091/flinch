@@ -6,7 +6,8 @@
 <title>Flinch: detect AI agents posing as people</title>
 <meta name="description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
 <link rel="canonical" href="https://www.flinchhq.dev/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314202b'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%232f5bea'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="brand/flinch-icon.svg">
+<link rel="apple-touch-icon" href="brand/flinch-icon-180.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Flinch">
 <meta property="og:title" content="Flinch: Humans flinch. Agents don't.">
@@ -44,7 +45,8 @@
   .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
   header.top { display: flex; justify-content: space-between; align-items: center; padding: 28px 0; }
-  .mark { font: 800 26px/1 var(--mono); letter-spacing: -0.5px; color: var(--ink); text-decoration: none; }
+  .mark { display: block; line-height: 0; }
+  .mark img { display: block; height: 34px; width: auto; }
   nav a { color: var(--ink); text-decoration: none; margin-left: 28px; font-size: 17px; }
   nav a:hover { color: var(--human); }
 
@@ -147,7 +149,7 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="mark" href="#">flinch</a>
+    <a class="mark" href="#" aria-label="Flinch home"><img src="brand/flinch-wordmark.svg" alt="flinch" width="85" height="34"></a>
     <nav aria-label="Main">
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#markets">Markets</a>
@@ -260,7 +262,7 @@
 
   <footer>
     <span>© 2026 Flinch</span>
-    <span>Built by Aadit, NYU Tandon MS Computer Engineering</span>
+    <span>Built by Aadit Fadia, NYU ’26</span>
   </footer>
 </div>
 
