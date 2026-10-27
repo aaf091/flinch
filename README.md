@@ -2,7 +2,7 @@
 
 Detecting AI agents posing as real people inside apps, from how a session moves and reacts.
 
-**Live site:** https://flinchhq.dev/
+**Live site:** https://www.flinchhq.dev/
 
 The page includes a small in-browser "flinch test" that compares your reaction times and mouse path with a script's. It runs entirely in your browser and sends nothing anywhere.
 
