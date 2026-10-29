@@ -12,4 +12,4 @@ The page includes a small in-browser "flinch test" that compares your reaction t
 - `prototype/`: the working detector. A capture SDK, a FastAPI scoring server, a game and a quiz to test on, a live dashboard, and a "zoo" of scripted bots and LLM agents that attack it. See [prototype/README.md](prototype/README.md).
 
 ## Contact
-Aadit, aadit.a.fadia@gmail.com
+Aadit, aadit@flinchhq.dev
