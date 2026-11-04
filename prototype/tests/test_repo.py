@@ -28,7 +28,7 @@ def test_no_old_project_names_left():
 
 def test_no_em_dashes_in_user_facing_copy():
     pages = [*PROTO.glob("envs/*.html"), PROTO / "dashboard" / "index.html", PROTO / "README.md", REPO / "index.html",
-             PROTO / "docs" / "install.md"]
+             PROTO / "docs" / "install.md", REPO / "sample-report.html"]
     assert [str(p.relative_to(REPO)) for p in pages if "—" in p.read_text()] == []
 
 
