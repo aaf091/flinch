@@ -1,0 +1,8 @@
+# Demo key. Its private half is committed (examples/demo-signing.key) so `make demo-redteam`
+# works offline, which is why it may only authorize scopes for this machine.
+name: flinch-demo
+public_key: W42GpYvGrMOYypsUSAHzbT9QAh/NTtRnefvlQPzm7qo=
+allowed_hosts:
+- localhost
+- 127.0.0.1
+- ::1

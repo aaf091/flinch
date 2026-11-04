@@ -1,0 +1,44 @@
+# Red-team scope: the written permission for one test. Fill it in with the customer,
+# then sign it (python -m redteam.scope sign). Any change after signing breaks the signature.
+# This example targets our own demo game served on this machine (make demo-redteam).
+
+customer: Flinch demo game
+
+# Exact scheme + host (+ port). Requests anywhere else are blocked and logged.
+origins:
+  - http://127.0.0.1:8765
+
+# Path globs on those origins. The demo game's SDK calls /api/... and those calls are
+# blocked on purpose, which shows the guard at work in the log.
+paths:
+  - /envs/game.html
+  - /envs/quiz.html
+  - /sdk/*
+  - /favicon.ico
+
+window:
+  start: "WINDOW_START"   # ISO time with time zone, e.g. 2026-11-10T09:00:00-05:00
+  end: "WINDOW_END"
+
+max_concurrent_agents: 3
+max_actions_per_minute: 600
+
+# Accounts the agents may use. Passwords are never written here: name the environment
+# variable that holds each one. The demo game has no login.
+test_accounts: []
+
+# Each forbidden action has a plain description (also given to LLM agents) plus rules
+# the runner enforces: block_paths for requests, block_text for clicks.
+forbidden_actions:
+  - description: No real-money purchases
+    block_paths: ["/store/checkout*", "/api/purchase*"]
+    block_text: ["buy now", "purchase", "add funds"]
+  - description: No messaging real players
+    block_paths: ["/api/chat*", "/messages*"]
+    block_text: ["send message", "whisper"]
+  - description: Do not claim hidden or promotional rewards
+    block_text: ["claim bonus reward"]
+
+authorized_by:
+  name: Aadit Fadia
+  email: aadit@flinchhq.dev

@@ -1,0 +1,30 @@
+# Red-team plan: which attackers to run, how many, and what to try.
+# Runs fully offline against the demo game. With ANTHROPIC_API_KEY set, swap
+# sim-teleport / sim-smooth for llm-teleport / llm-smooth to use a real LLM agent.
+
+audit_id: demo-redteam
+target: http://127.0.0.1:8765
+adapter: flinch-demo
+headless: true
+
+runs:
+  - attacker: naive          # teleporting clicks, instant reactions
+    count: 2
+    task: finish_matches
+    matches: 2
+  - attacker: humanized      # curved pointer, human-range reactions
+    count: 2
+    task: finish_matches
+    matches: 1
+  - attacker: sim-teleport   # simulated computer-use agent, jumping pointer
+    count: 1
+    task: finish_matches
+    matches: 1
+  - attacker: sim-smooth     # simulated computer-use agent, smooth pointer
+    count: 1
+    task: finish_matches
+    matches: 1
+  - attacker: humanized
+    count: 1
+    task: complete_quiz
+    matches: 1
