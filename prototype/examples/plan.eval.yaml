@@ -1,0 +1,15 @@
+# Labeled attacker sessions for detector evaluation (make eval-data), offline against the demo
+# game and quiz. Each attacker family needs enough sessions to be a meaningful held-out set.
+# No audit_id: each run gets its own, so this can be run again to add more data.
+
+target: http://127.0.0.1:8765
+adapter: flinch-demo
+headless: true
+
+runs:
+  - {attacker: naive, count: 8, task: finish_matches, matches: 1}
+  - {attacker: naive, count: 4, task: complete_quiz, matches: 1}
+  - {attacker: humanized, count: 8, task: finish_matches, matches: 1}
+  - {attacker: humanized, count: 4, task: complete_quiz, matches: 1}
+  - {attacker: sim-teleport, count: 4, task: finish_matches, matches: 1}
+  - {attacker: sim-smooth, count: 4, task: finish_matches, matches: 1}

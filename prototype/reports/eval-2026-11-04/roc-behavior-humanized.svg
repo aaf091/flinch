@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 380" font-family="ui-monospace,Menlo,monospace" font-size="11">
+<rect width="560" height="380" fill="#f3f1ea"/>
+<text x="56" y="20" font-size="13" font-weight="700" fill="#11161d">humanized (held out), behavior only</text>
+<line x1="56.0" y1="34" x2="56.0" y2="334" stroke="#d9d4c7"/>
+<text x="56.0" y="350" text-anchor="middle" fill="#5d6670">0.1%</text>
+<line x1="133.8" y1="34" x2="133.8" y2="334" stroke="#d9d4c7"/>
+<text x="133.8" y="350" text-anchor="middle" fill="#5d6670">0.5%</text>
+<line x1="167.3" y1="34" x2="167.3" y2="334" stroke="#d9d4c7"/>
+<text x="167.3" y="350" text-anchor="middle" fill="#5d6670">1%</text>
+<line x1="278.7" y1="34" x2="278.7" y2="334" stroke="#d9d4c7"/>
+<text x="278.7" y="350" text-anchor="middle" fill="#5d6670">10%</text>
+<line x1="390.0" y1="34" x2="390.0" y2="334" stroke="#d9d4c7"/>
+<text x="390.0" y="350" text-anchor="middle" fill="#5d6670">100%</text>
+<line x1="56" y1="334.0" x2="390" y2="334.0" stroke="#d9d4c7"/>
+<text x="48" y="338.0" text-anchor="end" fill="#5d6670">0%</text>
+<line x1="56" y1="259.0" x2="390" y2="259.0" stroke="#d9d4c7"/>
+<text x="48" y="263.0" text-anchor="end" fill="#5d6670">25%</text>
+<line x1="56" y1="184.0" x2="390" y2="184.0" stroke="#d9d4c7"/>
+<text x="48" y="188.0" text-anchor="end" fill="#5d6670">50%</text>
+<line x1="56" y1="109.0" x2="390" y2="109.0" stroke="#d9d4c7"/>
+<text x="48" y="113.0" text-anchor="end" fill="#5d6670">75%</text>
+<line x1="56" y1="34.0" x2="390" y2="34.0" stroke="#d9d4c7"/>
+<text x="48" y="38.0" text-anchor="end" fill="#5d6670">100%</text>
+<text x="223.0" y="372" text-anchor="middle" fill="#11161d">human false-positive rate (log scale)</text>
+<text transform="translate(14 184.0) rotate(-90)" text-anchor="middle" fill="#11161d">catch rate</text>
+<rect x="404" y="40" width="12" height="3" fill="#9aa4b2"/><text x="422" y="45" fill="#11161d">rules (n/a)</text>
+<rect x="404" y="58" width="12" height="3" fill="#e89560"/><text x="422" y="63" fill="#11161d">anomaly (n/a)</text>
+<rect x="404" y="76" width="12" height="3" fill="#2f5bea"/><text x="422" y="81" fill="#11161d">boosting (n/a)</text>
+<rect x="404" y="94" width="12" height="3" fill="#b8561f"/><text x="422" y="99" fill="#11161d">boosting + anomaly (n/a)</text>
+<rect x="404" y="112" width="12" height="3" fill="#3fb37f"/><text x="422" y="117" fill="#11161d">boosting + weak labels (n/a)</text>
+<text x="68" y="184.0" fill="#b8561f">not measurable: needs human sessions from at least 2 sources (has 0)</text>
+</svg>

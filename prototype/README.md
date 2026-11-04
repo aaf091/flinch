@@ -74,20 +74,26 @@ Every zoo session records its tier (`naive`, `humanized`, `llm-teleport`, `llm-s
 ## Training and metrics
 
 ```bash
-python -m detector.train                                  # behavior + fingerprint features
-python -m detector.train --behavior-only                  # without browser fingerprint flags
-python -m detector.train --train-env game --test-env quiz # does it transfer across apps?
+make eval-data                     # labeled attacker sessions from the zoo and simulated agents (~10 minutes)
+make eval                          # python -m detector.evaluate: writes reports/eval-<date>.md and ROC SVGs
+python -m detector.train --behavior-only   # fit and save the model with its thresholds
 ```
 
-The report is **catch rate at a fixed human false-positive rate** (0.1%, 0.5%, 1%) for each attacker family, with that family **held out of training**. Plain accuracy is never reported: with few attackers it says nothing about how many real people would get flagged. With n human sessions, rates below 1/n can't be resolved, and the report says so.
+**The evaluation** (`detector/evaluate.py`) holds out one attacker family at a time. Humans are split into folds grouped by salted IP hash, so one person's sessions are never on both sides. Every method is trained on the other folds plus every family except the held-out one, so each human and the held-out family are scored by a model that never saw them. The threshold for 0.1%, 0.5% and 1% human false-positive rate is picked on those held-out human scores. Catch rates come with bootstrap 95% intervals that resample human sources and attack sessions and re-pick the threshold each time. With n held-out humans a rate below 1/n says "not measurable" (1% needs 100 human sessions, 0.1% needs 1,000).
 
-- Session length and counts (duration, clicks, moves, keys) are never training features, since they mostly encode how many rounds were played.
-- Only sessions that reached the end of the game or quiz are used (`--include-incomplete` overrides this).
-- Features that don't apply to an app, such as reaction times in the quiz, are missing (NaN) rather than 0. The model handles that natively.
-- **Cross-app transfer** is reported separately from within-app results. It trains only on features both apps have and lists the ones it left out.
-- **Report the `--behavior-only` numbers.** Playwright sets `navigator.webdriver`, so fingerprint flags make bots trivially detectable here, but real attackers patch that.
+Methods compared, with and without browser flags (behavior-only is the headline, since stealthy attackers hide the flags):
 
-The API reloads `data/model.joblib` automatically. Before a model exists, `detector/score.py` uses transparent cold-start rules. Every score comes with plain-language reasons, and the output is a recommended action (allow, challenge, restrict, review), never a ban.
+| Method | What it is |
+|---|---|
+| rules | the cold-start `RULES` in `detector/score.py` |
+| anomaly | Isolation Forest trained on human sessions only (`detector/anomaly.py`) |
+| boosting | HistGradientBoosting, the main classifier |
+| boosting + anomaly | the anomaly score as an extra feature, cross-fitted so training humans aren't scored by a forest that saw them |
+| boosting + weak labels | experimental: also trains on unlabeled lab sessions labeled by the rules (`detector/labeling.py`) |
+
+The report also measures each rule as a labeling function (how often it fires, and how often it's right) and the two label models (majority vote, and a latent-class model fitted by EM). Those accuracies are optimistic, since the rules were written against our own zoo.
+
+**The saved model** includes the anomaly forest (unless `--no-anomaly`), a human baseline for plain-English explanations, and thresholds per false-positive rate from grouped out-of-fold human scores. Audits use exactly those thresholds. Only sessions that reached the end of the game or quiz are used, and session length and counts are never features.
 
 ## Latest smoke test (cold-start rules, no model)
 
