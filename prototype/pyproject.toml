@@ -1,0 +1,24 @@
+[project]
+name = "flinch"
+version = "0.1.0"
+description = "Flinch prototype: detect AI agents posing as real people inside apps."
+requires-python = ">=3.11"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = [".venv", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = [
+    "E702",  # a few short "a; b" lines in the zoo read better kept together
+    "B905",  # zip(xs, xs[1:]) pairs are unequal on purpose
+]
+
+[tool.ruff.lint.per-file-ignores]
+"server/app.py" = ["B008"]  # FastAPI dependencies are declared as defaults
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

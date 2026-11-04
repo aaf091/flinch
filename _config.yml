@@ -3,4 +3,5 @@
 exclude:
   - prototype/
   - README.md
+  - CLAUDE.md
   - .gitignore
