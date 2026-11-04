@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Flinch: detect AI agents posing as people</title>
 <meta name="description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
 <link rel="canonical" href="https://www.flinchhq.dev/">
@@ -34,8 +35,29 @@
     --human: #2f5bea;
     --agent: #c98a00;
     --agent-soft: #f2a900;
+    --stage: #f1f4f7;
+    --passed: #9a6700;
+    --cta-muted: #c7d0da;
+    --line-strong: #8794a1;
+    --error: #b3261e;
     --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
     --text: "Atkinson Hyperlegible", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0f161d;
+      --surface: #17212b;
+      --ink: #e8edf2;
+      --muted: #a6b2be;
+      --line: #2b3946;
+      --human: #7f9cff;
+      --agent: #f2a900;
+      --stage: #1c2733;
+      --passed: #f2a900;
+      --cta-muted: #4e5b68;
+      --line-strong: #5d6d7c;
+      --error: #ff8f86;
+    }
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -67,7 +89,7 @@
   .legend { display: flex; gap: 16px; font-size: 15px; color: var(--muted); }
   .legend i { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: 6px; border-top: 3px solid var(--human); }
   .legend i.a { border-top: 3px dashed var(--agent); }
-  .stage { position: relative; height: 380px; border-radius: 14px; background: #f1f4f7; overflow: hidden; touch-action: manipulation; cursor: crosshair; }
+  .stage { position: relative; height: 380px; border-radius: 14px; background: var(--stage); overflow: hidden; touch-action: manipulation; cursor: crosshair; }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .dot { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: var(--human); box-shadow: 0 0 0 8px rgba(47, 91, 234, .18); display: none; }
   .prompt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: 18px; pointer-events: none; }
@@ -103,7 +125,7 @@
   table.tests th, table.tests td { text-align: left; padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
   table.tests th { font-weight: 400; color: var(--muted); font-size: 16px; }
   .caught { color: var(--human); font-weight: 700; }
-  .passed { color: #9a6700; font-weight: 700; }
+  .passed { color: var(--passed); font-weight: 700; }
   .note { color: var(--muted); font-size: 16px; margin-top: 18px; max-width: 40em; }
 
   .road { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
@@ -120,16 +142,55 @@
 
   .cta { background: var(--ink); color: var(--surface); border-radius: 24px; padding: 56px; margin: 88px 0; }
   .cta h2 { font: 800 clamp(28px, 3.4vw, 42px)/1.15 var(--mono); margin: 0 0 16px; letter-spacing: -1px; max-width: 24ch; }
-  .cta p { color: #c7d0da; max-width: 36em; margin: 0 0 28px; font-size: 19px; }
+  .cta p { color: var(--cta-muted); max-width: 36em; margin: 0 0 28px; font-size: 19px; }
   .cta .btn { background: var(--surface); color: var(--ink); border-color: var(--surface); }
   .cta .btn.ghost { background: transparent; color: var(--surface); }
   .cta a:focus-visible { outline-color: var(--surface); }
+
+  /* Free agent audit */
+  .offers { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 0 0 20px; }
+  .offer { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: flex; flex-direction: column; }
+  .offer .tag { font: 700 14px/1 var(--mono); color: var(--human); letter-spacing: .5px; text-transform: uppercase; margin: 0 0 12px; }
+  .offer h3 { font: 700 24px/1.2 var(--mono); margin: 0 0 16px; }
+  .offer ul { list-style: none; margin: 0 0 24px; padding: 0; }
+  .offer li { position: relative; padding: 10px 0 10px 26px; border-top: 1px solid var(--line); color: var(--muted); font-size: 17px; }
+  .offer li::before { content: ""; position: absolute; left: 0; top: 21px; width: 14px; height: 3px; border-radius: 2px; background: var(--human); }
+  .offer li b { color: var(--ink); }
+  .offer .btn { margin-top: auto; align-self: flex-start; }
+  .sample { margin: 0 0 48px; color: var(--muted); font-size: 17px; }
+  form.req { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 32px; max-width: 780px; }
+  form.req h3 { font: 700 22px/1.25 var(--mono); margin: 0 0 6px; }
+  form.req .intro { color: var(--muted); margin: 0 0 24px; font-size: 17px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+  .field { margin: 0 0 20px; min-width: 0; }
+  .field.full { grid-column: 1 / -1; }
+  .field > label, fieldset legend { display: block; font-weight: 700; margin: 0 0 6px; padding: 0; }
+  .opt { font-weight: 400; color: var(--muted); }
+  form.req input, form.req select, form.req textarea { width: 100%; font: inherit; font-size: 17px; color: var(--ink); background: var(--paper); border: 1.5px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
+  form.req textarea { min-height: 120px; resize: vertical; }
+  form.req input:focus-visible, form.req select:focus-visible, form.req textarea:focus-visible { outline: 3px solid var(--human); outline-offset: 2px; border-color: var(--human); }
+  form.req [aria-invalid="true"] { border-color: var(--error); }
+  .err { color: var(--error); font-size: 15px; margin: 6px 0 0; }
+  .err:empty { display: none; }
+  fieldset { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+  .choices { display: flex; flex-wrap: wrap; gap: 10px; }
+  .choice { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 10px 16px; cursor: pointer; }
+  form.req .choice input { width: auto; margin: 0; accent-color: var(--human); }
+  .choice:has(input:checked) { border-color: var(--human); color: var(--human); font-weight: 700; }
+  .choice:has(input:focus-visible) { outline: 3px solid var(--human); outline-offset: 2px; }
+  fieldset[aria-invalid="true"] .choice { border-color: var(--error); }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .form-alert { border: 1.5px solid var(--error); color: var(--error); border-radius: 10px; padding: 12px 14px; margin: 0 0 20px; }
+  .form-alert:empty, .form-done:empty { display: none; }
+  .form-done { border: 1.5px solid var(--human); border-radius: 10px; padding: 14px 16px; margin: 20px 0 0; }
+  .form-done pre { white-space: pre-wrap; font: 14px/1.5 var(--mono); background: var(--paper); border-radius: 8px; padding: 12px; margin: 10px 0 0; }
+  .privacy { color: var(--muted); font-size: 15px; margin: 14px 0 0; }
 
   footer { padding: 0 0 48px; color: var(--muted); font-size: 15px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; gap: 40px; padding-bottom: 72px; }
-    .facts, .split { grid-template-columns: 1fr; gap: 28px; }
+    .facts, .split, .offers { grid-template-columns: 1fr; gap: 28px; }
     ol.steps, .road { grid-template-columns: 1fr 1fr; row-gap: 32px; }
     ol.steps li:nth-child(3), .road div:nth-child(3) { padding-left: 0; border-left: 0; }
   }
@@ -141,6 +202,8 @@
     ol.steps, .road { grid-template-columns: 1fr; }
     ol.steps li + li, .road div + div { padding-left: 0; border-left: 0; }
     .cta { padding: 32px 24px; }
+    form.req { padding: 24px 18px; }
+    .grid2 { grid-template-columns: 1fr; }
     table.tests { font-size: 16px; }
     .legend { display: none; }
   }
@@ -149,10 +212,11 @@
 <body>
 <div class="wrap">
   <header class="top">
-    <a class="mark" href="/" aria-label="Flinch home"><img src="brand/flinch-wordmark.svg" alt="flinch" width="85" height="34"></a>
+    <a class="mark" href="/" aria-label="Flinch home"><picture><source srcset="brand/flinch-wordmark-white.svg" media="(prefers-color-scheme: dark)"><img src="brand/flinch-wordmark.svg" alt="flinch" width="85" height="34"></picture></a>
     <nav aria-label="Main">
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#markets">Markets</a>
+      <a href="#audit">Free audit</a>
       <a href="#contact">Contact</a>
     </nav>
   </header>
@@ -163,7 +227,7 @@
         <h1>Humans flinch. Agents don't.</h1>
         <p class="lede">Flinch detects AI agents posing as real people inside apps, starting with online games. It reads how a session moves and reacts, and when something seems off, it adds a surprise that only a person handles naturally.</p>
         <div class="actions">
-          <a class="btn" href="#contact">Run a free shadow pilot</a>
+          <a class="btn" href="#audit">Get a free agent audit</a>
           <a class="textlink" href="#how">See how it works</a>
         </div>
       </div>
@@ -229,6 +293,93 @@
       <p class="note">An early prototype test using rules only, before any trained model. Next we train on human sessions and report the catch rate at a false-positive rate studios accept. <a href="mailto:aadit@flinchhq.dev?subject=Flinch%20code%20access%20request">Request code access</a> at aadit@flinchhq.dev.</p>
     </section>
 
+    <section class="band" id="audit" aria-labelledby="audit-title">
+      <h2 class="sec" id="audit-title">Get a free agent audit</h2>
+      <p class="prose">Find out how far bots and AI agents get in your game today, and what Flinch would have caught. Two ways to do it, both free while we're in early access.</p>
+      <div class="offers">
+        <article class="offer" aria-labelledby="rt-title">
+          <p class="tag">No install</p>
+          <h3 id="rt-title">Red-team audit</h3>
+          <ul>
+            <li><b>Nothing to install.</b> We point our attacker zoo, from simple scripts to AI agents, at your web game.</li>
+            <li><b>Needs your written permission.</b> We only test the pages and accounts you sign off on, inside a time window you choose.</li>
+            <li><b>Report in about a week.</b> How far each attacker got, what your current defenses stopped, and what Flinch would have flagged.</li>
+          </ul>
+          <button class="btn" type="button" data-pick="red_team">Request a red-team audit</button>
+        </article>
+        <article class="offer" aria-labelledby="sh-title">
+          <p class="tag">One script tag</p>
+          <h3 id="sh-title">Shadow audit</h3>
+          <ul>
+            <li><b>One script tag.</b> Paste it into your game's pages. It's about 3 KB and uses no cookies.</li>
+            <li><b>1 to 2 weeks of scoring.</b> We score your real sessions and report how much of your traffic looks automated.</li>
+            <li><b>No change for players.</b> Nothing is shown to them, blocked or challenged.</li>
+          </ul>
+          <button class="btn" type="button" data-pick="shadow">Request a shadow audit</button>
+        </article>
+      </div>
+      <p class="sample"><a href="/sample-report.html">See a sample report</a>, from a red-team audit of our own demo game.</p>
+
+      <!-- To use a form service later, put its URL in data-endpoint: the page then posts the fields as
+           form data and falls back to email if that fails. Left empty, it opens the visitor's email app. -->
+      <form class="req" id="req" data-endpoint="" action="mailto:aadit@flinchhq.dev?subject=Flinch%20agent%20audit%20request" method="post" enctype="text/plain" novalidate aria-labelledby="req-title">
+        <h3 id="req-title">Request your audit</h3>
+        <p class="intro">Tell us a little about your game and we'll reply by email.</p>
+        <div class="form-alert" id="req-alert" role="alert" tabindex="-1"></div>
+        <div class="grid2">
+          <div class="field">
+            <label for="f-name">Name</label>
+            <input id="f-name" name="name" autocomplete="name" required aria-describedby="f-name-err">
+            <p class="err" id="f-name-err"></p>
+          </div>
+          <div class="field">
+            <label for="f-email">Work email</label>
+            <input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="f-email-err">
+            <p class="err" id="f-email-err"></p>
+          </div>
+          <div class="field">
+            <label for="f-studio">Studio</label>
+            <input id="f-studio" name="studio" autocomplete="organization" required aria-describedby="f-studio-err">
+            <p class="err" id="f-studio-err"></p>
+          </div>
+          <div class="field">
+            <label for="f-url">Game URL</label>
+            <input id="f-url" name="game_url" type="url" inputmode="url" placeholder="https://play.yourgame.com" required aria-describedby="f-url-err">
+            <p class="err" id="f-url-err"></p>
+          </div>
+        </div>
+        <fieldset id="f-type" aria-describedby="f-type-err">
+          <legend>Audit type</legend>
+          <div class="choices">
+            <label class="choice"><input type="radio" name="audit_type" value="red_team" required> Red-team audit</label>
+            <label class="choice"><input type="radio" name="audit_type" value="shadow"> Shadow audit</label>
+            <label class="choice"><input type="radio" name="audit_type" value="not_sure"> Not sure yet</label>
+          </div>
+          <p class="err" id="f-type-err"></p>
+        </fieldset>
+        <div class="field">
+          <label for="f-players">Rough monthly players <span class="opt">(optional)</span></label>
+          <select id="f-players" name="monthly_players">
+            <option value="">Choose a range</option>
+            <option>Not launched yet</option>
+            <option>Under 1,000</option>
+            <option>1,000 to 10,000</option>
+            <option>10,000 to 100,000</option>
+            <option>100,000 to 1 million</option>
+            <option>Over 1 million</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="f-notes">Anything else <span class="opt">(optional)</span></label>
+          <textarea id="f-notes" name="notes" maxlength="2000" placeholder="What kind of bots or agents worry you, which pages matter most, timing."></textarea>
+        </div>
+        <div class="hp" aria-hidden="true"><label for="f-website">Leave this empty</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+        <button class="btn" type="submit">Send request</button>
+        <p class="privacy">We use these details only to reply about your audit. This site has no tracking or analytics.</p>
+        <div class="form-done" id="req-done" role="status" tabindex="-1"></div>
+      </form>
+    </section>
+
     <section class="band" id="markets" aria-labelledby="markets-title">
       <h2 class="sec" id="markets-title">One detection core, three markets in order</h2>
       <div class="road">
@@ -254,8 +405,8 @@
       <h2 id="contact-title">Running an online game with a bot problem?</h2>
       <p>Try Flinch in shadow mode: we score your sessions without blocking anything, then show you how much of your traffic looks like hidden agents. I'm also looking for a co-founder with game live-ops or trust-and-safety experience.</p>
       <div class="actions">
-        <a class="btn" href="mailto:aadit@flinchhq.dev?subject=Flinch%20shadow%20pilot">Email Aadit</a>
-        <a class="btn ghost" href="#test">Back to the test</a>
+        <a class="btn" href="#audit">Request a free audit</a>
+        <a class="btn ghost" href="mailto:aadit@flinchhq.dev?subject=Flinch">Email Aadit</a>
       </div>
     </section>
   </main>
@@ -404,6 +555,129 @@
   }
 
   resize();
+})();
+
+// Audit request form: validates in the browser, then posts to a form service if
+// data-endpoint is set, or opens the visitor's email app with the details filled in.
+(() => {
+  const form = document.getElementById("req");
+  if (!form) return;
+  const TO = "aadit@flinchhq.dev";
+  const alertBox = document.getElementById("req-alert");
+  const done = document.getElementById("req-done");
+  const $ = (id) => document.getElementById(id);
+  const typeNames = { red_team: "Red-team audit", shadow: "Shadow audit", not_sure: "Not sure yet" };
+  let tried = false;
+
+  // "Request a ... audit" buttons pick the type and move to the form.
+  document.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+    const r = form.querySelector('input[name="audit_type"][value="' + b.dataset.pick + '"]');
+    if (r) r.checked = true;
+    form.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    $("f-name").focus({ preventScroll: true });
+    if (tried) validate();
+  }));
+
+  function normalUrl(v) {
+    v = v.trim();
+    if (v && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v = "https://" + v;
+    try {
+      const u = new URL(v);
+      return (u.protocol === "https:" || u.protocol === "http:") && u.hostname.includes(".") ? u.href : null;
+    } catch (_) { return null; }
+  }
+
+  const checks = [
+    ["f-name", () => $("f-name").value.trim() ? "" : "Please enter your name."],
+    ["f-email", () => {
+      const v = $("f-email").value.trim();
+      if (!v) return "Please enter your work email.";
+      return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? "" : "That email address doesn't look complete, for example name@studio.com.";
+    }],
+    ["f-studio", () => $("f-studio").value.trim() ? "" : "Please enter your studio or company name."],
+    ["f-url", () => {
+      const v = $("f-url").value.trim();
+      if (!v) return "Please enter your game's web address.";
+      return normalUrl(v) ? "" : "That doesn't look like a web address, for example https://play.yourgame.com.";
+    }],
+    ["f-type", () => form.querySelector('input[name="audit_type"]:checked') ? "" : "Please choose an audit type."],
+  ];
+
+  function validate() {
+    const bad = [];
+    for (const [id, check] of checks) {
+      const msg = check();
+      $(id).setAttribute("aria-invalid", msg ? "true" : "false");
+      $(id + "-err").textContent = msg;
+      if (msg) bad.push(id);
+    }
+    alertBox.textContent = bad.length ? (bad.length === 1 ? "Please fix 1 field below." : "Please fix " + bad.length + " fields below.") : "";
+    return bad;
+  }
+
+  form.addEventListener("input", () => { if (tried) validate(); });
+  form.addEventListener("change", () => { if (tried) validate(); });
+
+  function details() {
+    const t = form.querySelector('input[name="audit_type"]:checked');
+    return {
+      name: $("f-name").value.trim(), email: $("f-email").value.trim(), studio: $("f-studio").value.trim(),
+      game_url: normalUrl($("f-url").value) || $("f-url").value.trim(), audit_type: t ? typeNames[t.value] : "",
+      monthly_players: $("f-players").value || "Not given", notes: $("f-notes").value.trim(),
+    };
+  }
+
+  function emailText(d) {
+    return ["Audit type: " + d.audit_type, "Name: " + d.name, "Work email: " + d.email, "Studio: " + d.studio,
+            "Game URL: " + d.game_url, "Rough monthly players: " + d.monthly_players, "", d.notes || "(nothing else)"].join("\n");
+  }
+
+  function byEmail(d) {
+    const text = emailText(d);
+    const url = "mailto:" + TO + "?subject=" + encodeURIComponent("Flinch agent audit request: " + d.studio) +
+      "&body=" + encodeURIComponent(text);
+    done.textContent = "";
+    const p = document.createElement("p");
+    p.style.margin = "0";
+    p.textContent = "Your email app should open with your request filled in. Press send there. If nothing opened, email " + TO + " with these details:";
+    const pre = document.createElement("pre");
+    pre.textContent = text;
+    done.append(p, pre);
+    (window.flinchOpenMail || ((u) => { window.location.href = u; }))(url);
+    done.focus();
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    tried = true;
+    const bad = validate();
+    if (bad.length) {
+      const first = $(bad[0]);
+      (first.tagName === "FIELDSET" ? first.querySelector("input") : first).focus();
+      return;
+    }
+    if ($("f-website").value) return;            // a bot filled the hidden field
+    const d = details();
+    const endpoint = (form.dataset.endpoint || "").trim();
+    if (!endpoint) return byEmail(d);
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      const body = new FormData();
+      for (const [k, v] of Object.entries(d)) body.append(k, v);
+      const r = await fetch(endpoint, { method: "POST", body, headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      done.textContent = "Thanks, we got your request. We'll reply to " + d.email + ".";
+      done.focus();
+      form.querySelectorAll("input, select, textarea").forEach((el) => {
+        if (el.type === "radio") el.checked = false; else if (el.id !== "f-website") el.value = "";
+      });
+    } catch (_) {
+      byEmail(d);                                 // the service is down: email still works
+    } finally {
+      btn.disabled = false;
+    }
+  });
 })();
 </script>
 </body>
