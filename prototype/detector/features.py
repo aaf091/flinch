@@ -29,9 +29,16 @@ NAN = float("nan")
 # careful attacker. Train with --behavior-only to see what survives without them.
 FINGERPRINT_FEATURES = ["fp_webdriver", "fp_no_plugins", "fp_headless_ua", "fp_outer_zero"]
 
-# Raw counts and length mostly describe how long the task was, not who did it.
-# Train with --no-volume to check the model isn't leaning on them.
+# Raw counts and length describe how long the task was (how many rounds were
+# played), not who did it. They stay in the vector because the cold-start rules
+# gate on them, but training never uses them: see detector.train.TRAIN_EXCLUDE.
 VOLUME_FEATURES = ["duration_s", "n_moves", "n_clicks", "n_keys"]
+
+# Counts that only make audit reasons concrete ("Reacted to 14 new targets in
+# under 100 ms"). Like volume, they grow with session length, so they are never
+# training features either.
+COUNT_FEATURES = ["rt_fast_n", "teleport_n"]
+FAST_RT_MS = 100
 
 FEATURES = [
     # volume
@@ -51,10 +58,31 @@ FEATURES = [
     "honeypot", "decoy_click_frac", "challenge_fail", "challenge_ms",
     # fingerprint
     *FINGERPRINT_FEATURES,
+    # counts for reason text only
+    *COUNT_FEATURES,
 ]
 
 APPROACH_MS = 1500  # pointer movement this close before a click counts as "approach"
 MICRO_PX, MICRO_MS = 40, 60  # a step this short and quick can be a hand's micro-correction
+
+
+def fingerprint_flags(fp: dict | None) -> dict[str, float]:
+    """The only browser-environment facts Flinch keeps: four automation flags.
+
+    Accepts the SDK payload or an already-reduced dict, so the server can store
+    just these flags (no user agent, screen size or time zone) and score later.
+    """
+    fp = fp if isinstance(fp, dict) else {}
+    if all(k in fp for k in FINGERPRINT_FEATURES):
+        return {k: float(bool(fp[k])) for k in FINGERPRINT_FEATURES}
+    outer = fp.get("outer")
+    outer_zero = isinstance(outer, list) and len(outer) == 2 and 0 in outer
+    return {
+        "fp_webdriver": float(fp.get("webdriver") is True),
+        "fp_no_plugins": float(fp.get("plugins", 1) == 0),
+        "fp_headless_ua": float(fp.get("headless_ua") is True or "headless" in str(fp.get("ua") or "").lower()),
+        "fp_outer_zero": float(fp.get("outer_zero") is True or outer_zero),
+    }
 
 
 def _cv(xs):
@@ -69,9 +97,11 @@ def _stats(xs, fn):
 
 
 def extract(events: list, fp: dict | None) -> dict:
-    fp = fp or {}
+    """Every loop below is linear in the number of events (plus one sort).
+    Approach windows don't overlap, and lookups use bisect on sorted times."""
     events = sorted(events, key=lambda e: e[0])
     f = {k: 0.0 for k in FEATURES}
+    f.update(fingerprint_flags(fp))
     if not events:
         return f
 
@@ -141,6 +171,7 @@ def extract(events: list, fp: dict | None) -> dict:
     f["path_straightness_mean"] = _stats(straight, mean)
     f["path_straightness_std"] = _stats(straight, pstdev)
     f["teleport_click_frac"] = teleports / len(downs) if downs else NAN
+    f["teleport_n"] = float(teleports)
 
     # ---- timing -----------------------------------------------------------
     ici = [b - a for a, b in zip(down_t, down_t[1:])]
@@ -160,6 +191,7 @@ def extract(events: list, fp: dict | None) -> dict:
     f["rt_mean"], f["rt_std"] = _stats(rts, mean), _stats(rts, pstdev)
     f["rt_min"] = min(rts) if rts else NAN
     f["rt_cv"] = _cv(rts)
+    f["rt_fast_n"] = float(sum(r < FAST_RT_MS for r in rts))
     # think time: slow, deliberate tasks (question shown -> answer submitted)
     think = [e[3].get("ms", 0) for e in ges if e[2] == "answer_submitted" and isinstance(e[3], dict)]
     f["think_mean"], f["think_cv"] = _stats(think, mean), _cv(think)
@@ -203,14 +235,6 @@ def extract(events: list, fp: dict | None) -> dict:
     f["challenge_fail"] = float("challenge_fail" in names)
     ch = [e for e in ges if e[2] in ("challenge_pass", "challenge_fail")]
     f["challenge_ms"] = float(ch[-1][3].get("ms", 0)) if ch and isinstance(ch[-1][3], dict) else NAN
-
-    # ---- fingerprint ------------------------------------------------------
-    ua = (fp.get("ua") or "").lower()
-    f["fp_webdriver"] = float(bool(fp.get("webdriver")))
-    f["fp_no_plugins"] = float(fp.get("plugins", 1) == 0)
-    f["fp_headless_ua"] = float("headless" in ua)
-    outer = fp.get("outer") or [1, 1]
-    f["fp_outer_zero"] = float(outer[0] == 0 or outer[1] == 0)
     return f
 
 

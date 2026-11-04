@@ -1,23 +1,32 @@
-"""Train the three-class detector (human / script / agent) from labeled sessions.
+"""Train the three-class detector (human / script / agent) and report honest metrics.
 
 Usage (from prototype/):
-  python -m detector.train                        # all features, cross-validated
+  python -m detector.train                        # all behavior + fingerprint features
   python -m detector.train --behavior-only        # drop browser fingerprint flags
-  python -m detector.train --no-volume            # drop raw counts and duration
-  python -m detector.train --train-env game --test-env quiz   # does it generalize?
+  python -m detector.train --train-env game --test-env quiz   # does it transfer across apps?
 
-Only sessions that reached the end of their task are used (pass
---include-incomplete to override): an agent that runs out of steps halfway
-would otherwise be recognizable just from being short.
+Metric: catch rate at a fixed human false-positive rate (0.1%, 0.5%, 1%), on
+attacker families held out of training. For each family (the zoo tier, such as
+naive, humanized, llm-teleport), the model is trained on humans and every
+other family, then the threshold is set so that at most that share of held-out
+humans would be flagged, and we count how many sessions of the unseen family
+score above it. Plain accuracy is never reported: with few attackers it says
+nothing about how many real people get flagged.
 
-Writes data/model.joblib; the API picks it up automatically on the next score.
+Session length and counts (duration, number of clicks, moves and keys) are never
+training features. They mostly encode how many rounds were played, which once
+differed by label. Only sessions that reached the end of their task are used
+(--include-incomplete overrides this).
+
+Writes data/model.joblib (trained on everything); the API reloads it automatically.
+The bundle also stores, for audit reports, the score threshold at each false-positive
+rate (set on out-of-fold human scores) and the typical human value of each feature.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import math
-import os
 import sqlite3
 from pathlib import Path
 
@@ -25,56 +34,55 @@ import joblib
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.inspection import permutation_importance
-from sklearn.metrics import classification_report, confusion_matrix
-from sklearn.model_selection import StratifiedKFold, cross_val_predict
+from sklearn.model_selection import KFold
 
-from .features import FEATURES, FINGERPRINT_FEATURES, VOLUME_FEATURES, completed, extract, vector
-from .score import MODEL_PATH
+from .features import COUNT_FEATURES, FEATURES, FINGERPRINT_FEATURES, VOLUME_FEATURES, completed, extract, vector
 
-ROOT = Path(__file__).resolve().parent.parent
-DB_PATH = Path(os.environ.get("FLINCH_DB", ROOT / "data" / "flinch.db"))
 CLASSES = ["human", "script", "agent"]
+FPRS = (0.001, 0.005, 0.01)
+TRAIN_EXCLUDE = set(VOLUME_FEATURES) | set(COUNT_FEATURES)
 
 
-def load(min_events: int, env: str | None = None, include_incomplete: bool = False):
-    con = sqlite3.connect(DB_PATH)
-    q = "SELECT sid, env, label, fp FROM sessions WHERE label IS NOT NULL"
-    args = ()
+def training_features(behavior_only: bool = False) -> list[str]:
+    drop = TRAIN_EXCLUDE | (set(FINGERPRINT_FEATURES) if behavior_only else set())
+    return [f for f in FEATURES if f not in drop]
+
+
+def load(db_path: Path, min_events: int, env: str | None = None, include_incomplete: bool = False) -> list[dict]:
+    """Labeled sessions as {sid, env, label, family, f}. Sessions whose raw events
+    were already deleted (retention) use the features stored at purge time."""
+    con = sqlite3.connect(db_path)
+    sql = "SELECT sid, env, label, tier, fp, purged, features, n_events, done FROM sessions WHERE label IS NOT NULL"
+    args: tuple = ()
     if env:
-        q += " AND env=?"
+        sql += " AND env=?"
         args = (env,)
-    data, skipped = [], 0
-    for sid, e, label, fp in con.execute(q, args).fetchall():
-        events = []
-        for (b,) in con.execute("SELECT events FROM batches WHERE sid=? ORDER BY id", (sid,)):
-            events.extend(json.loads(b))
-        if len(events) < min_events:
+    rows, skipped = [], 0
+    for sid, e, label, tier, fp, purged, feats, n_events, done in con.execute(sql, args).fetchall():
+        if purged:
+            f, n, finished = json.loads(feats), n_events or 0, bool(done)
+        else:
+            events = [ev for (b,) in con.execute("SELECT events FROM batches WHERE sid=? ORDER BY id", (sid,))
+                      for ev in json.loads(b)]
+            f, n, finished = extract(events, json.loads(fp or "{}")), len(events), completed(events)
+        if n < min_events:
             continue
-        if not include_incomplete and not completed(events):
+        if not include_incomplete and not finished:
             skipped += 1
             continue
-        data.append((sid, e, label, extract(events, json.loads(fp or "{}"))))
+        family = "human" if label == "human" else (tier or label)
+        rows.append({"sid": sid, "env": e, "label": label, "family": family, "f": f})
     if skipped:
         print(f"Skipped {skipped} unfinished session(s){' in ' + env if env else ''}.")
-    return data
+    return rows
 
 
-def report(y_true, y_pred, labels):
-    cm = confusion_matrix(y_true, y_pred, labels=labels)
-    print("\nConfusion matrix (rows = truth, cols = predicted)")
-    print(" " * 10 + "".join(f"{l:>9}" for l in labels))
-    for l, row in zip(labels, cm):
-        print(f"{l:>10}" + "".join(f"{v:>9}" for v in row))
-    print()
-    print(classification_report(y_true, y_pred, labels=labels, zero_division=0))
-
-
-def present(rows, names) -> set[str]:
+def present(rows: list[dict], names: list[str]) -> list[str]:
     """Features that have a value (not NaN) in at least one session."""
-    return {n for n in names if any(not math.isnan(f[n]) for *_, f in rows)}
+    return [n for n in names if any(not math.isnan(r["f"][n]) for r in rows)]
 
 
-def model(n: int):
+def model(n: int) -> HistGradientBoostingClassifier:
     # The default min_samples_leaf (20) means no splits at all on a small pilot
     # dataset, so scale it with the number of training sessions.
     return HistGradientBoostingClassifier(max_iter=200, learning_rate=0.08, max_depth=4,
@@ -82,69 +90,170 @@ def model(n: int):
                                           l2_regularization=0.1, random_state=7)
 
 
-def main():
+def risk(clf, rows: list[dict], names: list[str]) -> np.ndarray:
+    """Attack score: 1 - P(human)."""
+    proba = clf.predict_proba(np.array([vector(r["f"], names) for r in rows]))
+    return 1.0 - proba[:, list(clf.classes_).index("human")]
+
+
+def catch_rates(human: np.ndarray, attack: np.ndarray, fprs=FPRS) -> dict[float, float | None]:
+    """Share of attack sessions flagged at thresholds that flag at most `fpr` of humans.
+
+    With n humans, rates below 1/n can't be measured: the threshold then sits at
+    the highest human score (0 humans flagged), which is stricter than asked.
+    """
+    if len(human) == 0 or len(attack) == 0:
+        return {f: None for f in fprs}
+    hs = np.sort(human)[::-1]
+    out = {}
+    for fpr in fprs:
+        allowed = int(math.floor(fpr * len(hs)))  # humans we may flag
+        thr = hs[allowed] if allowed < len(hs) else -np.inf
+        out[fpr] = float(np.mean(attack > thr))
+    return out
+
+
+def thresholds(human: np.ndarray, fprs=FPRS) -> dict[float, float]:
+    """Score above which at most `fpr` of these humans would be flagged (see catch_rates)."""
+    hs = np.sort(human)[::-1]
+    return {fpr: float(hs[int(math.floor(fpr * len(hs)))]) for fpr in fprs}
+
+
+def calibrate(rows: list[dict], names: list[str], folds: int = 5) -> dict:
+    """Thresholds from out-of-fold human scores: each human is scored by a model
+    that didn't train on them, so the false-positive rate isn't flattered."""
+    humans = [r for r in rows if r["family"] == "human"]
+    attackers = [r for r in rows if r["family"] != "human"]
+    k = min(folds, len(humans))
+    if k < 2 or not attackers:
+        return {}
+    scores = np.zeros(len(humans))
+    for tr_idx, te_idx in KFold(k, shuffle=True, random_state=7).split(humans):
+        clf = fit([humans[i] for i in tr_idx] + attackers, names)
+        scores[te_idx] = risk(clf, [humans[i] for i in te_idx], names)
+    return {"thresholds": thresholds(scores), "n_humans": len(humans)}
+
+
+def baseline(rows: list[dict], names: list[str]) -> dict[str, float]:
+    """Median human value per feature, ignoring sessions where it's missing."""
+    out = {}
+    for n in names:
+        vals = [r["f"][n] for r in rows if r["family"] == "human" and not math.isnan(r["f"][n])]
+        if vals:
+            out[n] = float(np.median(vals))
+    return out
+
+
+def fit(train: list[dict], names: list[str]):
+    y = [r["label"] for r in train]
+    return model(len(y)).fit(np.array([vector(r["f"], names) for r in train]), np.array(y))
+
+
+def held_out_family_eval(rows: list[dict], names: list[str], test_rows: list[dict] | None = None,
+                         folds: int = 5) -> list[dict]:
+    """Catch rate per attacker family, with that family left out of training.
+
+    Without test_rows: humans are split into folds so each human is scored by a
+    model that never saw them. With test_rows (cross-app): train on `rows`, set
+    thresholds on the humans in `test_rows` and score that app's attackers.
+    """
+    test = test_rows if test_rows is not None else rows
+    humans = [r for r in rows if r["family"] == "human"]
+    test_humans = [r for r in test if r["family"] == "human"]
+    results = []
+    for fam in sorted({r["family"] for r in test} - {"human"}):
+        target = [r for r in test if r["family"] == fam]
+        others = [r for r in rows if r["family"] not in ("human", fam)]
+        res = {"family": fam, "n": len(target), "n_humans": len(test_humans), "rates": None, "note": ""}
+        if not others:
+            res["note"] = "no other attacker family to train on"
+        elif not humans or not test_humans:
+            res["note"] = "no human sessions"
+        elif test_rows is not None:
+            clf = fit(humans + others, names)
+            res["rates"] = catch_rates(risk(clf, test_humans, names), risk(clf, target, names))
+        else:
+            k = min(folds, len(humans))
+            if k < 2:
+                res["note"] = "need at least 2 human sessions"
+            else:
+                h_scores, a_scores = np.zeros(len(humans)), np.zeros(len(target))
+                for tr_idx, te_idx in KFold(k, shuffle=True, random_state=7).split(humans):
+                    clf = fit([humans[i] for i in tr_idx] + others, names)
+                    h_scores[te_idx] = risk(clf, [humans[i] for i in te_idx], names)
+                    a_scores += risk(clf, target, names) / k
+                res["rates"] = catch_rates(h_scores, a_scores)
+        results.append(res)
+    return results
+
+
+def print_results(title: str, results: list[dict]) -> None:
+    print(f"\n{title}")
+    print(f"{'held-out family':<18}{'n':>5}" + "".join(f"{'catch @' + format(f, '.1%') + ' FPR':>20}" for f in FPRS))
+    for r in results:
+        cells = ("".join(f"{v:>20.0%}" if v is not None else f"{'n/a':>20}" for v in r["rates"].values())
+                 if r["rates"] else f"   {r['note']}")
+        print(f"{r['family']:<18}{r['n']:>5}{cells}")
+    n_h = max((r["n_humans"] for r in results), default=0)
+    if n_h:
+        print(f"Thresholds come from {n_h} held-out human session(s), so false-positive rates below "
+              f"{1 / n_h:.1%} can't be resolved: those columns use 0 humans flagged.")
+
+
+def main() -> None:
+    from server.config import Settings  # settings live with the server; train reads the same DB
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--behavior-only", action="store_true", help="exclude fingerprint features")
-    ap.add_argument("--no-volume", action="store_true", help="exclude raw counts and duration")
     ap.add_argument("--min-events", type=int, default=20)
     ap.add_argument("--include-incomplete", action="store_true")
     ap.add_argument("--train-env")
     ap.add_argument("--test-env")
     ap.add_argument("--no-save", action="store_true")
     a = ap.parse_args()
-
-    drop = set(FINGERPRINT_FEATURES if a.behavior_only else []) | set(VOLUME_FEATURES if a.no_volume else [])
-    names = [f for f in FEATURES if f not in drop]
+    cfg = Settings.from_env()
+    names = training_features(a.behavior_only)
 
     if a.train_env and a.test_env:
-        tr = load(a.min_events, a.train_env, a.include_incomplete)
-        te = load(a.min_events, a.test_env, a.include_incomplete)
+        tr = load(cfg.db_path, a.min_events, a.train_env, a.include_incomplete)
+        te = load(cfg.db_path, a.min_events, a.test_env, a.include_incomplete)
         if not tr or not te:
             raise SystemExit("Need labeled sessions in both environments.")
-        shared = present(tr, names) & present(te, names)
+        shared = set(present(tr, names)) & set(present(te, names))
         print(f"Train on {a.train_env}: {len(tr)} sessions · test on {a.test_env}: {len(te)} sessions")
-        print(f"{len(shared)} of {len(names)} features exist in both environments; "
-              f"the rest are missing (NaN) in one of them and can't transfer:")
+        print(f"{len(shared)} of {len(names)} features exist in both environments. The rest are missing "
+              f"(NaN) in one of them, so they are left out instead of counted as zero:")
         print("  " + ", ".join(sorted(set(names) - shared)))
-        names = [n for n in names if n in shared]  # train only on what the test env also has
-        Xtr = np.array([vector(f, names) for *_, f in tr]); ytr = np.array([r[2] for r in tr])
-        Xte = np.array([vector(f, names) for *_, f in te]); yte = np.array([r[2] for r in te])
-        clf = model(len(ytr)).fit(Xtr, ytr)
-        report(yte, clf.predict(Xte), [c for c in CLASSES if c in set(ytr) | set(yte)])
+        names = [n for n in names if n in shared]
+        print_results(f"Cross-app transfer ({a.train_env} -> {a.test_env}), reported separately from "
+                      f"within-app results", held_out_family_eval(tr, names, test_rows=te))
         return
 
-    data = load(a.min_events, include_incomplete=a.include_incomplete)
+    data = load(cfg.db_path, a.min_events, include_incomplete=a.include_incomplete)
     if not data:
         raise SystemExit("No labeled sessions yet. Play the envs with ?label=human and run the zoo first.")
-    names = [n for n in names if n in present(data, names)]  # an all-missing column can't be binned
-    X = np.array([vector(f, names) for *_, f in data])
-    y = np.array([r[2] for r in data])
-    labels = [c for c in CLASSES if c in set(y)]
-    counts = {c: int((y == c).sum()) for c in labels}
-    flags = [s for s, on in ((" behavior only", a.behavior_only), (" no volume", a.no_volume)) if on]
-    print(f"{len(y)} sessions · {counts} · {len(names)} features{' ·' + ','.join(flags) if flags else ''}")
-    if len(labels) < 2:
+    names = present(data, names)  # an all-missing column can't be binned
+    fams: dict[str, int] = {}
+    for r in data:
+        fams[r["family"]] = fams.get(r["family"], 0) + 1
+    print(f"{len(data)} sessions · {fams} · {len(names)} features{' · behavior only' if a.behavior_only else ''}")
+    if len({r['label'] for r in data}) < 2:
         raise SystemExit("Need at least two classes to train.")
+    print_results("Within-app, each attacker family held out of training", held_out_family_eval(data, names))
 
-    k = min(5, min(counts.values()))
-    if k >= 2:
-        pred = cross_val_predict(model(len(y) * (k - 1) // k), X, y, cv=StratifiedKFold(k, shuffle=True, random_state=7))
-        print(f"{k}-fold cross-validated results:")
-        report(y, pred, labels)
-    else:
-        print("Too few sessions per class for cross-validation; training on everything.")
-
-    clf = model(len(y)).fit(X, y)
-    imp = permutation_importance(clf, X, y, n_repeats=5, random_state=7)
-    top = sorted(zip(names, imp.importances_mean), key=lambda t: -t[1])[:10]
-    print("Most useful features:")
-    for n, v in top:
+    clf = fit(data, names)
+    X = np.array([vector(r["f"], names) for r in data])
+    imp = permutation_importance(clf, X, np.array([r["label"] for r in data]), n_repeats=5,
+                                 random_state=7, scoring="neg_log_loss")
+    print("\nMost useful features (drop in log-likelihood when shuffled):")
+    for n, v in sorted(zip(names, imp.importances_mean), key=lambda t: -t[1])[:10]:
         print(f"  {n:<26} {v:.3f}")
 
     if not a.no_save:
-        MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump({"model": clf, "features": names, "classes": list(clf.classes_)}, MODEL_PATH)
-        print(f"\nSaved {MODEL_PATH}")
+        cfg.model_path.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump({"model": clf, "features": names, "classes": list(clf.classes_),
+                     "baseline": baseline(data, names), "calibration": calibrate(data, names)}, cfg.model_path)
+        print(f"\nSaved {cfg.model_path}")
 
 
 if __name__ == "__main__":
