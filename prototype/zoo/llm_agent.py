@@ -25,7 +25,7 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-from .common import BASE, VIEWPORT, bezier_path, env_url, is_done, new_page, wait_flush
+from .common import BASE, VIEWPORT, bezier_path, check_target, env_url, is_done, new_page, wait_flush
 
 MODEL = os.environ.get("FLINCH_AGENT_MODEL", "claude-sonnet-5-5")
 
@@ -93,6 +93,7 @@ def act(page, a: dict, pointer: str, pos: list):
 
 
 def run(env: str, n: int, pointer: str, headed: bool, provider: str, max_steps: int, base: str):
+    check_target(base)
     cl = client(provider)
     tier = f"llm-{pointer}"
     with sync_playwright() as p:
@@ -102,7 +103,7 @@ def run(env: str, n: int, pointer: str, headed: bool, provider: str, max_steps: 
             page.goto(env_url(env, "agent", base))
             page.wait_for_function("window.Flinch && Flinch.sid")
             history, pos = [], [VIEWPORT["width"] / 2, VIEWPORT["height"] / 2]
-            for step in range(max_steps):
+            for _ in range(max_steps):
                 if is_done(page):
                     break
                 shot = page.screenshot(type="jpeg", quality=60)

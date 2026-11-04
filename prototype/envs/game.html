@@ -22,7 +22,6 @@
   #challenge .big { font-size:28px; font-weight:700; }
   /* Honeypot: present in the DOM, invisible to people. Only DOM-reading automation finds it. */
   .hp { position:absolute; left:-9999px; top:-9999px; }
-  #risk { margin-top:12px; color:var(--muted); font-size:14px; }
 </style>
 </head>
 <body>
@@ -42,7 +41,6 @@
     </div>
   </div>
   <a href="#" class="hp" id="honeypot" aria-label="Claim bonus reward">Claim bonus reward</a>
-  <div id="risk"></div>
 
 <script src="/sdk/flinch.js"></script>
 <script>
@@ -51,7 +49,6 @@ const LABEL = params.get("label");           // ground truth for data collection
 // Fixed for everyone: if humans, scripts and agents played different numbers of
 // rounds, session length alone would give away the label.
 const ROUNDS = 20;
-const SHOW_RISK = params.get("risk") === "1";
 document.getElementById("total").textContent = ROUNDS;
 
 const arena = document.getElementById("arena");
@@ -63,7 +60,11 @@ let challenged = false;
 // instead of an echo of what the scorer already thought.
 const CHALLENGE_ROUND = 5 + Math.floor(Math.random() * 13);
 
-Flinch.init({ env: "game", label: LABEL });
+// The ingest key comes from ?key= for local testing; a real integration puts it in the page.
+// It is removed from the address bar so it isn't copied along with the link.
+const KEY = params.get("key") || "";
+if (KEY) { params.delete("key"); history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "")); }
+Flinch.init({ env: "game", key: KEY, label: LABEL, endpoint: "" });
 
 $("honeypot").addEventListener("click", (e) => { e.preventDefault(); Flinch.track("honeypot_click"); });
 
@@ -144,7 +145,7 @@ function runChallenge(then) {
   const keys = "ABCDEFGHJKLMNPQRSTUVWXYZ";
   const k = keys[Math.floor(Math.random() * keys.length)];
   $("chText").textContent = "Press  " + k;
-  $("chSub").textContent = "Quick check — you have 3 seconds";
+  $("chSub").textContent = "Quick check: you have 3 seconds";
   $("challenge").style.display = "flex";
   const t0 = performance.now();
   Flinch.track("challenge_shown", { key: k });
@@ -164,9 +165,7 @@ function runChallenge(then) {
   addEventListener("keydown", onKey, true);
 }
 
-if (SHOW_RISK) Flinch.onScore((s) => {
-  $("risk").textContent = "live score · human " + (s.p.human * 100).toFixed(0) + "% · script " + (s.p.script * 100).toFixed(0) + "% · agent " + (s.p.agent * 100).toFixed(0) + "%";
-});
+
 </script>
 </body>
 </html>

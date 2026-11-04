@@ -43,12 +43,16 @@ const QUESTIONS = [
 let i = 0, shownAt = 0;
 const card = document.getElementById("card");
 
-Flinch.init({ env: "quiz", label: LABEL });
+// The ingest key comes from ?key= for local testing; a real integration puts it in the page.
+// It is removed from the address bar so it isn't copied along with the link.
+const KEY = params.get("key") || "";
+if (KEY) { params.delete("key"); history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "")); }
+Flinch.init({ env: "quiz", key: KEY, label: LABEL, endpoint: "" });
 document.getElementById("hpField").addEventListener("input", () => Flinch.track("honeypot_fill"));
 
 function render() {
   if (i >= QUESTIONS.length) {
-    card.innerHTML = "<p class='q'>All done — thanks!</p>";
+    card.innerHTML = "<p class='q'>All done, thanks!</p>";
     document.getElementById("progress").textContent = "";
     Flinch.track("quiz_end", { n: QUESTIONS.length });
     Flinch.flush();

@@ -38,15 +38,15 @@
     <span class="muted" id="status">connecting…</span>
   </header>
   <form id="auth" hidden>
-    <label for="adminToken">This server needs an admin token</label>
-    <input id="adminToken" type="password" autocomplete="off">
+    <label for="adminKey">Enter an admin API key</label>
+    <input id="adminKey" type="password" autocomplete="off">
     <button type="submit">Unlock</button>
   </form>
 
   <section class="hero" id="hero">
     <div>
       <div class="muted">Latest session <span id="hSid"></span></div>
-      <div class="verdict" id="hVerdict">—</div>
+      <div class="verdict" id="hVerdict">...</div>
       <div class="muted" id="hMeta"></div>
       <ul class="reasons" id="hReasons"></ul>
     </div>
@@ -68,33 +68,41 @@
 const COLORS = { human:"var(--human)", script:"var(--script)", agent:"var(--agent)" };
 const pct = (x) => (x * 100).toFixed(0) + "%";
 const $ = (id) => document.getElementById(id);
-// Session fields (env, tier) come from clients, so everything is escaped before it touches the page.
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
 const color = (v) => COLORS[v] || "var(--muted)";
 
-let admin = "";
-try { admin = sessionStorage.getItem("flinchAdmin") || ""; } catch (_) {}
+// Session fields (env, tier, label) come from clients. Everything is written
+// with textContent or DOM nodes, never innerHTML, so they can't inject markup.
+function el(tag, text, props) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = String(text);
+  if (props) Object.assign(n, props);
+  return n;
+}
+
+let key = "";
+try { key = sessionStorage.getItem("flinchAdminKey") || ""; } catch (_) {}
 $("auth").addEventListener("submit", (e) => {
   e.preventDefault();
-  admin = $("adminToken").value.trim();
-  try { sessionStorage.setItem("flinchAdmin", admin); } catch (_) {}
+  key = $("adminKey").value.trim();
+  try { sessionStorage.setItem("flinchAdminKey", key); } catch (_) {}
   tick();
 });
 
 async function tick() {
   try {
-    const r = await fetch("/api/sessions?limit=30", { headers: admin ? { "x-flinch-admin": admin } : {} });
-    if (r.status === 401) {
+    const r = await fetch("/api/sessions?limit=30", { headers: key ? { "X-Flinch-Key": key } : {} });
+    if (r.status === 401 || r.status === 403) {
       $("auth").hidden = false;
-      $("status").textContent = admin ? "admin token rejected" : "admin token required";
+      $("status").textContent = key ? "That key isn't an active admin key" : "Admin key required";
       return;
     }
+    if (!r.ok) { $("status").textContent = "Server error " + r.status; return; }
     $("auth").hidden = true;
     const data = await r.json();
     $("status").textContent = data.length + " sessions · updated " + new Date().toLocaleTimeString();
     render(data);
   } catch (e) {
-    $("status").textContent = "server unreachable";
+    $("status").textContent = "Server unreachable";
   }
 }
 
@@ -102,22 +110,29 @@ function render(data) {
   if (data.length) {
     const s = data[0];
     $("hSid").textContent = s.sid + " · " + s.env;
-    $("hVerdict").textContent = s.verdict.toUpperCase();
+    $("hVerdict").textContent = String(s.verdict).toUpperCase();
     $("hVerdict").style.color = color(s.verdict);
     $("hMeta").textContent = s.n_events + " events · action: " + s.action + (s.label ? " · ground truth: " + s.label : "");
-    $("hReasons").replaceChildren(...(s.reasons || []).map((r) => Object.assign(document.createElement("li"), { textContent: r })));
+    $("hReasons").replaceChildren(...(s.reasons || []).map((r) => el("li", r)));
     for (const [k, id] of [["human","H"],["script","S"],["agent","A"]]) {
       $("p" + id).textContent = pct(s.p[k]);
       $("b" + id).style.width = pct(s.p[k]);
     }
   }
-  $("rows").innerHTML = data.map((s) => {
-    const right = s.label ? (s.label === s.verdict ? " <span class='ok'>✓</span>" : " <span class='bad'>✗</span>") : "";
-    return "<tr><td>" + esc(s.sid) + "</td><td>" + esc(s.env) + "</td><td>" + esc(s.label || "–") + (s.tier ? " · " + esc(s.tier) : "") +
-      "</td><td>" + esc(s.n_events) + "</td><td>" + pct(s.p.human) + "</td><td>" + pct(s.p.script) + "</td><td>" + pct(s.p.agent) +
-      "</td><td><span class='pill' style='background:" + color(s.verdict) + "'>" + esc(s.verdict) + "</span>" + right +
-      "</td><td>" + esc(s.action) + "</td><td>" + esc(s.source) + "</td></tr>";
-  }).join("");
+  $("rows").replaceChildren(...data.map((s) => {
+    const verdict = el("td");
+    const pill = el("span", s.verdict, { className: "pill" });
+    pill.style.background = color(s.verdict);
+    verdict.append(pill);
+    if (s.label) verdict.append(" ", el("span", s.label === s.verdict ? "✓" : "✗", { className: s.label === s.verdict ? "ok" : "bad" }));
+    const tr = el("tr");
+    tr.append(
+      el("td", s.sid), el("td", s.env), el("td", (s.label || "–") + (s.tier ? " · " + s.tier : "")),
+      el("td", s.n_events), el("td", pct(s.p.human)), el("td", pct(s.p.script)), el("td", pct(s.p.agent)),
+      verdict, el("td", s.action), el("td", s.source),
+    );
+    return tr;
+  }));
 }
 setInterval(tick, 1000);
 tick();

@@ -1,37 +1,72 @@
 /*
- * Flinch capture SDK (prototype).
+ * Flinch SDK v0 (shadow mode). One drop-in file, no dependencies.
  *
- * Records raw interaction events in a compact array format and ships them to
- * the ingest API in batches. Environment-agnostic: the same SDK runs in the
- * game, the quiz, or any page a customer embeds it in.
+ *   <script src="https://cdn.flinchhq.dev/v0/flinch.js" data-key="pk_..." async></script>
+ *
+ * Optional attributes:
+ *   data-consent="required"   record nothing until the page calls Flinch.consent()
+ *   data-env="lobby"          a short name for the page or game mode
+ *   data-endpoint="https://…" where to send events (default https://api.flinchhq.dev)
+ *
+ * What it records: pointer and touch movement and taps, key timing as a coarse
+ * class (letter, digit, space, enter, backspace, other) and never which key,
+ * scroll, focus and visibility changes, viewport size, and four automation
+ * flags. Nothing at all from password fields. No cookies, no storage, no
+ * identifier that outlives the page: one random session id per page load.
+ *
+ * Shadow mode: nothing is shown to players and nothing is blocked or challenged.
+ * Do Not Track and Global Privacy Control turn it off completely.
+ * It never throws into the host page and does almost no work per event; events
+ * are sent in batches every 2 seconds and when the page is hidden.
  *
  * Event format: [t_ms, type, a, b, trusted]
- *   mm  mouse move        a=x, b=y
- *   md  mouse down        a=x, b=y
- *   mu  mouse up          a=x, b=y
- *   kd  key down          a=key class (L letter, D digit, S space, E enter, B backspace, O other)
- *   ku  key up            a=key class
- *   sc  scroll            a=scrollY
- *   fo  focus / bl blur / vh visibility hidden / vv visibility visible
- *   ge  app event         a=name, b=payload (object)   <- Flinch.track()
- *
- * Privacy posture: no key values are recorded (only a coarse class), no
- * identity template is built, and the server classifies sessions, not people.
+ *   mm/md/mu  mouse (or pen) move/down/up   a=x, b=y
+ *   tm/td/tu  touch move/down/up            a=x, b=y
+ *   kd/ku     key down/up                   a=key class
+ *   sc        scroll                        a=scrollY
+ *   vp        viewport size                 a=width, b=height
+ *   fo/bl/vh/vv  focus, blur, page hidden, page visible
+ *   ge        app event                     a=name, b=payload   (optional Flinch.track)
  */
 (function () {
-  const S = {
-    sid: null,
-    token: null, // per-session write token: only this page can add events to its session
-    buf: [],
-    t0: performance.now(),
-    endpoint: "",
-    lastMove: 0,
-    ready: null,
-    onScore: [],
+  "use strict";
+  var VERSION = "0.1.0";
+  var SEND_MS = 2000, MAX_BATCH = 1000, MAX_BUFFER = 20000, MAX_EVENTS = 200000, MOVE_MS = 16;
+  var DEFAULT_ENDPOINT = "https://api.flinchhq.dev";
+
+  function safe(fn) {
+    return function () {
+      try { return fn.apply(this, arguments); } catch (_) { /* never break the host page */ }
+    };
+  }
+
+  var S = {
+    key: "", env: "web", label: null, endpoint: DEFAULT_ENDPOINT,
+    sid: null, buf: [], sent: 0, on: false, started: false, stopped: false,
+    waitConsent: false, t0: 0, lastMove: 0, timer: null, listeners: [],
   };
 
-  const now = () => Math.round((performance.now() - S.t0) * 10) / 10;
-  const push = (e) => S.buf.push(e);
+  var now = function () { return Math.round((performance.now() - S.t0) * 10) / 10; };
+
+  function push(e) {
+    if (!S.on) return;
+    if (S.buf.length >= MAX_BUFFER) S.buf.shift();
+    S.buf.push(e);
+  }
+
+  function optedOut() {
+    var n = navigator, w = window;
+    return n.doNotTrack === "1" || n.doNotTrack === "yes" || w.doNotTrack === "1" || n.msDoNotTrack === "1" ||
+      n.globalPrivacyControl === true;
+  }
+
+  function newSid() {
+    var b = new Uint8Array(16);
+    (window.crypto || window.msCrypto).getRandomValues(b);
+    var s = "";
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
 
   function keyClass(k) {
     if (!k) return "O";
@@ -43,95 +78,139 @@
     return "O";
   }
 
+  function isSecret(t) {
+    return t && t.tagName === "INPUT" && (t.type === "password" || t.autocomplete === "one-time-code" ||
+      t.autocomplete === "cc-number" || t.autocomplete === "cc-csc");
+  }
+
+  // Automation flags only: no user agent string, screen size, time zone or other identifying detail.
   function fingerprint() {
-    const n = navigator;
+    var n = navigator;
     return {
       webdriver: n.webdriver === true,
-      ua: n.userAgent,
-      languages: (n.languages || []).length,
-      plugins: (n.plugins || []).length,
-      hwc: n.hardwareConcurrency || 0,
-      screen: [screen.width, screen.height],
-      inner: [innerWidth, innerHeight],
-      outer: [outerWidth, outerHeight],
-      tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      chrome_obj: typeof window.chrome !== "undefined",
-      touch: n.maxTouchPoints || 0,
+      plugins: Math.min((n.plugins || []).length, 1),
+      headless_ua: /headless/i.test(n.userAgent || ""),
+      outer_zero: window.outerWidth === 0 || window.outerHeight === 0,
     };
   }
 
+  function on(target, type, fn, opts) {
+    var h = safe(fn);
+    target.addEventListener(type, h, opts);
+    S.listeners.push([target, type, h, opts]);
+  }
+
+  function pointerKind(e) { return e.pointerType === "touch" ? "t" : "m"; }
+
   function listen() {
-    addEventListener("mousemove", (e) => {
-      const t = now();
-      if (t - S.lastMove < 8) return; // ~120 Hz cap
+    var cap = { capture: true, passive: true };
+    on(window, "pointermove", function (e) {
+      var t = now();
+      if (t - S.lastMove < MOVE_MS) return;     // about 60 per second is plenty
       S.lastMove = t;
-      push([t, "mm", e.clientX, e.clientY, e.isTrusted ? 1 : 0]);
-    }, { passive: true, capture: true });
-    addEventListener("mousedown", (e) => push([now(), "md", e.clientX, e.clientY, e.isTrusted ? 1 : 0]), true);
-    addEventListener("mouseup", (e) => push([now(), "mu", e.clientX, e.clientY, e.isTrusted ? 1 : 0]), true);
-    addEventListener("keydown", (e) => push([now(), "kd", keyClass(e.key), 0, e.isTrusted ? 1 : 0]), true);
-    addEventListener("keyup", (e) => push([now(), "ku", keyClass(e.key), 0, e.isTrusted ? 1 : 0]), true);
-    addEventListener("scroll", () => push([now(), "sc", Math.round(scrollY), 0, 1]), { passive: true });
-    addEventListener("focus", () => push([now(), "fo", 0, 0, 1]));
-    addEventListener("blur", () => push([now(), "bl", 0, 0, 1]));
-    document.addEventListener("visibilitychange", () =>
-      push([now(), document.hidden ? "vh" : "vv", 0, 0, 1]));
+      push([t, pointerKind(e) + "m", Math.round(e.clientX), Math.round(e.clientY), e.isTrusted ? 1 : 0]);
+    }, cap);
+    on(window, "pointerdown", function (e) {
+      push([now(), pointerKind(e) + "d", Math.round(e.clientX), Math.round(e.clientY), e.isTrusted ? 1 : 0]);
+    }, cap);
+    on(window, "pointerup", function (e) {
+      push([now(), pointerKind(e) + "u", Math.round(e.clientX), Math.round(e.clientY), e.isTrusted ? 1 : 0]);
+    }, cap);
+    on(window, "keydown", function (e) {
+      if (!isSecret(e.target)) push([now(), "kd", keyClass(e.key), 0, e.isTrusted ? 1 : 0]);
+    }, cap);
+    on(window, "keyup", function (e) {
+      if (!isSecret(e.target)) push([now(), "ku", keyClass(e.key), 0, e.isTrusted ? 1 : 0]);
+    }, cap);
+    on(window, "scroll", function () { push([now(), "sc", Math.round(window.scrollY), 0, 1]); }, { passive: true });
+    on(window, "resize", function () { push([now(), "vp", window.innerWidth, window.innerHeight, 1]); },
+      { passive: true });
+    on(window, "focus", function () { push([now(), "fo", 0, 0, 1]); });
+    on(window, "blur", function () { push([now(), "bl", 0, 0, 1]); });
+    on(document, "visibilitychange", function () {
+      push([now(), document.hidden ? "vh" : "vv", 0, 0, 1]);
+      if (document.hidden) flush(true);
+    });
+    on(window, "pagehide", function () { flush(true); });
   }
 
-  async function flush(final) {
-    if (!S.sid || S.buf.length === 0) return;
-    const events = S.buf.splice(0, 2000); // the server caps batch size; the rest goes next tick
-    const body = JSON.stringify({ sid: S.sid, token: S.token, events });
-    if (final && navigator.sendBeacon) {
-      navigator.sendBeacon(S.endpoint + "/api/events", new Blob([body], { type: "application/json" }));
-      return;
-    }
-    try {
-      await fetch(S.endpoint + "/api/events", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body,
-      });
-    } catch (_) {
-      S.buf.unshift(...events); // retry next tick
+  function send(events, final) {
+    var body = JSON.stringify({
+      key: S.key, sid: S.sid, env: S.env, label: S.label, v: VERSION,
+      fp: S.sent === 0 ? fingerprint() : undefined, events: events,
+    });
+    S.sent += events.length;
+    var url = S.endpoint + "/v0/ingest";
+    // text/plain keeps this a "simple" request: no CORS preflight, no custom headers.
+    var blob = new Blob([body], { type: "text/plain" });
+    if (navigator.sendBeacon && navigator.sendBeacon(url, blob)) return;
+    if (window.fetch) {
+      fetch(url, { method: "POST", body: body, mode: "no-cors", keepalive: !!final, credentials: "omit",
+                   headers: { "Content-Type": "text/plain" } })["catch"](function () {});
     }
   }
 
-  async function pollScore() {
-    if (!S.sid || S.onScore.length === 0) return;
-    try {
-      const r = await fetch(S.endpoint + "/api/sessions/" + S.sid + "/score");
-      const s = await r.json();
-      S.onScore.forEach((fn) => fn(s));
-    } catch (_) {}
+  var flush = safe(function (final) {
+    if (!S.on || !S.buf.length) return;
+    // A few batches per flush at most; anything left goes next time.
+    for (var i = 0; i < 4 && S.buf.length; i++) send(S.buf.splice(0, MAX_BATCH), final);
+    if (S.sent >= MAX_EVENTS) stop();
+  });
+
+  var start = safe(function () {
+    if (S.started || S.stopped || !S.key || optedOut()) return;
+    S.started = S.on = true;
+    S.sid = newSid();
+    S.t0 = performance.now();
+    listen();
+    push([now(), "vp", window.innerWidth, window.innerHeight, 1]);
+    S.timer = setInterval(function () { flush(false); }, SEND_MS);
+  });
+
+  function stop() {
+    S.on = false;
+    S.stopped = true;
+    S.buf = [];
+    if (S.timer) clearInterval(S.timer);
+    for (var i = 0; i < S.listeners.length; i++) {
+      var l = S.listeners[i];
+      try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (_) {}
+    }
+    S.listeners = [];
   }
+
+  var configure = safe(function (o) {
+    o = o || {};
+    if (o.key) S.key = String(o.key);
+    if (o.env) S.env = String(o.env).slice(0, 32);
+    if (o.label) S.label = String(o.label);
+    if (o.endpoint != null) S.endpoint = String(o.endpoint).replace(/\/+$/, "");
+    if (o.consent === "required") S.waitConsent = true;
+  });
 
   window.Flinch = {
-    /** init({env, label, endpoint}) -> Promise<sid> */
-    init(opts) {
-      S.endpoint = opts.endpoint || "";
-      listen();
-      S.ready = fetch(S.endpoint + "/api/session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ env: opts.env, label: opts.label || null, fp: fingerprint() }),
-      })
-        .then((r) => r.json())
-        .then((j) => {
-          S.sid = j.sid;
-          S.token = j.token;
-          setInterval(() => flush(false), 1000);
-          setInterval(pollScore, 1500);
-          addEventListener("pagehide", () => flush(true));
-          return S.sid;
-        });
-      return S.ready;
-    },
-    /** Record an app-level event (target spawned, question shown, challenge...). */
-    track(name, payload) {
-      push([now(), "ge", name, payload || {}, 1]);
-    },
-    /** Subscribe to live risk scores. */
-    onScore(fn) { S.onScore.push(fn); },
-    flush: () => flush(false),
+    version: VERSION,
+    /** For pages that start the SDK from code: init({key, env, label, endpoint, consent}). */
+    init: safe(function (o) { configure(o); if (!S.waitConsent) start(); }),
+    /** With data-consent="required": start recording after the player agrees. */
+    consent: safe(function () { S.waitConsent = false; start(); }),
+    /** Stop recording and sending for the rest of this page load. */
+    stop: safe(stop),
+    /** Optional: report an app event (a target appearing, a question shown). */
+    track: safe(function (name, payload) {
+      push([now(), "ge", String(name).slice(0, 40), payload && typeof payload === "object" ? payload : {}, 1]);
+    }),
+    flush: function () { flush(false); },
     get sid() { return S.sid; },
   };
+
+  safe(function () {
+    var tag = document.currentScript;
+    if (!tag || !tag.getAttribute("data-key")) return;
+    configure({
+      key: tag.getAttribute("data-key"), env: tag.getAttribute("data-env"),
+      endpoint: tag.getAttribute("data-endpoint"), consent: tag.getAttribute("data-consent"),
+    });
+    if (!S.waitConsent) start();
+  })();
 })();

@@ -16,9 +16,10 @@ import argparse
 import random
 import time
 
-from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
+from playwright.sync_api import TimeoutError as PWTimeout
+from playwright.sync_api import sync_playwright
 
-from .common import BASE, bezier_path, env_url, is_done, new_page, wait_flush
+from .common import BASE, bezier_path, check_target, env_url, is_done, new_page, wait_flush
 
 ANSWERS = ["race conditions", "1024", "Raft", "Paxos", "deadlock", "ordering"]
 
@@ -130,6 +131,7 @@ def take_quiz(page, ptr: Pointer, humanized: bool):
 
 
 def run(tier: str, env: str, n: int, headed: bool, base: str):
+    check_target(base)
     humanized = tier == "humanized"
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not headed)

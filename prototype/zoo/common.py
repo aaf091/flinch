@@ -2,15 +2,41 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 import time
+from urllib.parse import urlencode, urlsplit
+
+from server.config import load_dotenv
 
 BASE = "http://localhost:8000"
 VIEWPORT = {"width": 1280, "height": 800}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def check_target(base: str) -> None:
+    """The zoo only attacks this machine's own Flinch server for now.
+
+    Any other target will need a valid signed scope file (red-team runner,
+    Prompt 2). There is deliberately no flag that skips this check.
+    """
+    host = urlsplit(base).hostname or ""
+    if host not in LOCAL_HOSTS:
+        raise SystemExit(f"Refusing to run against {host or base!r}: only local targets are allowed "
+                         "until signed scope files are supported.")
+
+
+def ingest_key() -> str:
+    load_dotenv()
+    key = os.environ.get("FLINCH_KEY", "")
+    if not key:
+        raise SystemExit("Set FLINCH_KEY to the lab customer's public key (see .env.example).")
+    return key
 
 
 def env_url(env: str, label: str, base: str = BASE, **extra) -> str:
-    q = "&".join(f"{k}={v}" for k, v in {"label": label, **extra}.items())
+    check_target(base)
+    q = urlencode({"label": label, "key": ingest_key(), **extra})
     return f"{base}/envs/{env}.html?{q}"
 
 
