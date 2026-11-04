@@ -15,6 +15,8 @@ contradict each other. Audit reports explain model scores per feature instead
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from .features import extract, vector
@@ -34,53 +36,64 @@ def _softmax(d: dict) -> dict:
 Hit = tuple[str, str, str, str]
 
 
+@dataclass(frozen=True)
+class Rule:
+    """One cold-start rule. Comparisons against NaN (feature not applicable) are
+    always False, so a rule simply doesn't fire when its feature is missing."""
+
+    cls: str                       # the class it points to
+    weight: float
+    reason: str                    # dev-facing; audits use audit/reasons.py templates instead
+    feature: str                   # the feature behind it
+    side: str                      # whether that feature was unusually "high" or "low"
+    test: Callable[[dict], bool]
+    also: tuple[tuple[str, float], ...] = ()   # smaller weight added to other classes
+
+    def fires(self, f: dict) -> bool:
+        return bool(self.test(f))
+
+
+# The single list of rules: detector/labeling.py turns the same rules into labeling functions.
+RULES: list[Rule] = [
+    Rule("script", 1.0, "automation flag (navigator.webdriver)", "fp_webdriver", "high",
+         lambda f: f["fp_webdriver"], (("agent", 0.8),)),
+    Rule("script", 1.5, "touched a honeypot", "honeypot", "high", lambda f: f["honeypot"], (("agent", 1.0),)),
+    Rule("script", 2.0, "synthetic (untrusted) input events", "untrusted_frac", "high",
+         lambda f: f["untrusted_frac"] > 0.1),
+    Rule("script", 1.5, "clicks with no approach movement", "teleport_click_frac", "high",
+         lambda f: f["n_clicks"] >= 3 and f["teleport_click_frac"] > 0.5),
+    Rule("script", 1.2, "metronome-regular click timing", "ici_cv", "low",
+         lambda f: f["n_clicks"] >= 5 and f["ici_cv"] < 0.12),
+    Rule("script", 1.2, "superhuman reaction time", "rt_min", "low", lambda f: 0 < f["rt_min"] < 130),
+    Rule("agent", 1.5, "slow, think-then-act reactions", "rt_mean", "high", lambda f: f["rt_mean"] > 2500),
+    Rule("agent", 1.0, "long uniform pauses between actions", "idle_frac", "high",
+         lambda f: f["idle_frac"] > 0.45 and f["rt_mean"] > 1500),
+    Rule("agent", 1.6, "failed the live challenge", "challenge_fail", "high",
+         lambda f: f["challenge_fail"], (("script", 1.2),)),
+    Rule("agent", 0.8, "suspiciously uniform time per question", "think_cv", "low",
+         lambda f: f["think_mean"] > 0 and f["think_cv"] < 0.15 and f["n_clicks"] >= 6),
+    Rule("agent", 0.6, "ruler-straight pointer paths", "path_straightness_mean", "low",
+         lambda f: f["n_clicks"] >= 3 and f["path_straightness_mean"] < 1.02 and f["jitter_frac"] < 0.05),
+    Rule("human", 1.0, "natural pointer micro-corrections", "jitter_frac", "high", lambda f: f["jitter_frac"] > 0.15),
+    Rule("human", 0.8, "curved approach paths", "path_straightness_mean", "high",
+         lambda f: 1.05 < f["path_straightness_mean"] < 2.0),
+    Rule("human", 1.2, "human-range, variable reactions", "rt_cv", "high",
+         lambda f: 180 < f["rt_mean"] < 1200 and f["rt_cv"] > 0.15),
+    Rule("human", 0.6, "irregular rhythm", "ici_cv", "high", lambda f: f["n_clicks"] >= 5 and f["ici_cv"] > 0.25),
+]
+
+
 def heuristic(f: dict) -> tuple[dict, list[Hit]]:
     """Cold-start rules. Used before any model exists, and as a sanity check.
-
-    Comparisons against NaN (feature not applicable) are always False, so a
-    rule simply doesn't fire when its feature is missing. Each hit names the
-    feature behind it and whether that feature was unusually high or low.
-    """
+    Each hit names the feature behind it and whether that feature was unusually high or low."""
     s = {"human": 0.0, "script": 0.0, "agent": 0.0}
     why: list[Hit] = []
-
-    def hit(cls, w, reason, feature="", side="high"):
-        s[cls] += w
-        why.append((cls, reason, feature, side))
-
-    if f["fp_webdriver"]:
-        hit("script", 1.0, "automation flag (navigator.webdriver)", "fp_webdriver"); s["agent"] += 0.8
-    if f["honeypot"]:
-        hit("script", 1.5, "touched a honeypot", "honeypot"); s["agent"] += 1.0
-    if f["untrusted_frac"] > 0.1:
-        hit("script", 2.0, "synthetic (untrusted) input events", "untrusted_frac")
-    if f["n_clicks"] >= 3 and f["teleport_click_frac"] > 0.5:
-        hit("script", 1.5, "clicks with no approach movement", "teleport_click_frac")
-    if f["n_clicks"] >= 5 and f["ici_cv"] < 0.12:
-        hit("script", 1.2, "metronome-regular click timing", "ici_cv", "low")
-    if 0 < f["rt_min"] < 130:
-        hit("script", 1.2, "superhuman reaction time", "rt_min", "low")
-
-    if f["rt_mean"] > 2500:
-        hit("agent", 1.5, "slow, think-then-act reactions", "rt_mean")
-    if f["idle_frac"] > 0.45 and f["rt_mean"] > 1500:
-        hit("agent", 1.0, "long uniform pauses between actions", "idle_frac")
-    if f["challenge_fail"]:
-        hit("agent", 1.6, "failed the live challenge", "challenge_fail"); s["script"] += 1.2
-    if f["think_mean"] > 0 and f["think_cv"] < 0.15 and f["n_clicks"] >= 6:
-        hit("agent", 0.8, "suspiciously uniform time per question", "think_cv", "low")
-    if f["n_clicks"] >= 3 and f["path_straightness_mean"] < 1.02 and f["jitter_frac"] < 0.05:
-        hit("agent", 0.6, "ruler-straight pointer paths", "path_straightness_mean", "low")
-
-    if f["jitter_frac"] > 0.15:
-        hit("human", 1.0, "natural pointer micro-corrections", "jitter_frac")
-    if 1.05 < f["path_straightness_mean"] < 2.0:
-        hit("human", 0.8, "curved approach paths", "path_straightness_mean")
-    if 180 < f["rt_mean"] < 1200 and f["rt_cv"] > 0.15:
-        hit("human", 1.2, "human-range, variable reactions", "rt_cv")
-    if f["n_clicks"] >= 5 and f["ici_cv"] > 0.25:
-        hit("human", 0.6, "irregular rhythm", "ici_cv")
-
+    for r in RULES:
+        if r.fires(f):
+            s[r.cls] += r.weight
+            for cls, w in r.also:
+                s[cls] += w
+            why.append((r.cls, r.reason, r.feature, r.side))
     if not why:
         s["human"] += 0.3
     return _softmax(s), why
@@ -103,6 +116,7 @@ class Scorer:
         self.model = None
         self.baseline: dict[str, float] = {}
         self.calibration: dict = {}
+        self.anomaly = None
         self.names: list[str] = []
         self.classes: list[str] = []
         self.mtime: float | None = None
@@ -122,15 +136,23 @@ class Scorer:
         # thresholds per human false-positive rate. Older bundles have neither.
         self.baseline: dict[str, float] = bundle.get("baseline", {})
         self.calibration: dict = bundle.get("calibration", {})
+        self.anomaly = bundle.get("anomaly")      # Isolation Forest on humans, if the model uses it
         self.mtime = mt
 
     def score(self, events: list, fp: dict | None) -> dict:
         return self.score_features(extract(events, fp), len(events))
 
+    def prepare(self, f: dict) -> dict:
+        """Features as the model sees them: adds the anomaly score when the model uses one."""
+        if self.model is not None and self.anomaly is not None and "anomaly" in self.names:
+            return {**f, "anomaly": float(self.anomaly.score_f([f])[0])}
+        return f
+
     def score_features(self, f: dict, n_events: int) -> dict:
         """Score precomputed features, so callers can cache extraction."""
         self.maybe_reload()
         hp, why = heuristic(f)
+        f = self.prepare(f)
         if self.model is not None and f["n_clicks"] + f["n_keys"] >= 3:
             proba = self.model.predict_proba([vector(f, self.names)])[0]
             p = {c: 0.0 for c in CLASSES}

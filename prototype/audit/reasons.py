@@ -165,6 +165,10 @@ TEMPLATES: dict[str, tuple[str, str]] = {
         "Browser identified itself as a headless (windowless) browser",
         "Browser did not identify itself as headless",
     ),
+    "anomaly": (
+        "Behaved unlike any of the human sessions we've seen",
+        "Behaved like the human sessions we've seen",
+    ),
     "fp_outer_zero": (
         "Browser window had zero size, which only happens without a screen",
         "Browser window had a normal size",
@@ -187,6 +191,7 @@ def contributions(f: dict, scorer: Scorer) -> list[tuple[str, float, str]]:
     """(feature, effect on score, 'high'/'low') by occlusion against the human baseline.
     A positive effect means the feature pushed the session toward automated."""
     names, base = scorer.names, scorer.baseline
+    f = scorer.prepare(f)
     x = np.array(vector(f, names))
     idx = [i for i, n in enumerate(names) if n in base and not math.isnan(x[i]) and x[i] != base[n]]
     X = np.tile(x, (len(idx) + 1, 1))

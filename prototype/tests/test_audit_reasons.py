@@ -21,7 +21,7 @@ def test_every_model_feature_has_a_high_and_low_template():
 
 
 def test_templates_are_plain_short_sentences():
-    f = {n: 0.42 for n in FEATURES}
+    f = {n: 0.42 for n in [*FEATURES, "anomaly"]}
     for feat, pair in TEMPLATES.items():
         for t, side in zip(pair, ("high", "low")):
             prose = "".join(literal for literal, *_ in Formatter().parse(t))
@@ -34,7 +34,7 @@ def test_templates_are_plain_short_sentences():
 
 
 def test_every_template_fills_from_feature_values():
-    f = {n: 0.42 for n in FEATURES}
+    f = {n: 0.42 for n in [*FEATURES, "anomaly"]}
     for feat in TEMPLATES:
         for side in ("high", "low"):
             s = sentence(feat, side, f)

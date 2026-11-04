@@ -33,7 +33,6 @@ from pathlib import Path
 import joblib
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.inspection import permutation_importance
 from sklearn.model_selection import KFold
 
 from .features import COUNT_FEATURES, FEATURES, FINGERPRINT_FEATURES, VOLUME_FEATURES, completed, extract, vector
@@ -144,6 +143,43 @@ def baseline(rows: list[dict], names: list[str]) -> dict[str, float]:
     return out
 
 
+def build_bundle(rows: list[dict], names: list[str], use_anomaly: bool = True, folds: int = 5) -> dict:
+    """The model saved for scoring and audits: boosting (+ the anomaly feature), a human
+    baseline for explanations, and thresholds per false-positive rate.
+
+    Thresholds come from grouped out-of-fold human scores: humans are split by source
+    (salted IP hash), and each fold's humans are scored by a model trained without them.
+    """
+    from sklearn.model_selection import GroupKFold
+
+    from .anomaly import ANOMALY, cross_fit
+
+    def train_and_score(train, test):
+        if use_anomaly:
+            fitted = cross_fit(train, test, names, folds)
+            if fitted:
+                tr, te, forest = fitted
+                n2 = names + [ANOMALY]
+                return fit(tr, n2), te, n2, forest, tr
+        return fit(train, names), test, names, None, train
+
+    humans = [r for r in rows if r["family"] == "human"]
+    groups = np.array([r.get("group", r.get("sid", i)) for i, r in enumerate(humans)])
+    clf, _, feats, forest, train_rows = train_and_score(rows, [])
+    calibration = {}
+    k = min(folds, len(set(groups)))
+    attackers = [r for r in rows if r["family"] != "human"]
+    if k >= 2 and attackers:
+        oof = np.zeros(len(humans))
+        for tr_idx, te_idx in GroupKFold(k, shuffle=True, random_state=7).split(humans, groups=groups):
+            c, te, f2, _, _ = train_and_score([humans[i] for i in tr_idx] + attackers, [humans[i] for i in te_idx])
+            oof[te_idx] = risk(c, te, f2)
+        calibration = {"thresholds": thresholds(oof), "n_humans": len(humans), "n_groups": len(set(groups)),
+                       "method": "grouped out-of-fold human scores"}
+    return {"model": clf, "features": feats, "classes": list(clf.classes_), "baseline": baseline(train_rows, feats),
+            "calibration": calibration, "anomaly": forest}
+
+
 def fit(train: list[dict], names: list[str]):
     y = [r["label"] for r in train]
     return model(len(y)).fit(np.array([vector(r["f"], names) for r in train]), np.array(y))
@@ -210,6 +246,7 @@ def main() -> None:
     ap.add_argument("--train-env")
     ap.add_argument("--test-env")
     ap.add_argument("--no-save", action="store_true")
+    ap.add_argument("--no-anomaly", action="store_true", help="leave the Isolation Forest score out of the model")
     a = ap.parse_args()
     cfg = Settings.from_env()
     names = training_features(a.behavior_only)
@@ -229,7 +266,8 @@ def main() -> None:
                       f"within-app results", held_out_family_eval(tr, names, test_rows=te))
         return
 
-    data = load(cfg.db_path, a.min_events, include_incomplete=a.include_incomplete)
+    from .evaluate import load as load_grouped
+    data, _ = load_grouped(cfg.db_path, a.min_events, a.include_incomplete)
     if not data:
         raise SystemExit("No labeled sessions yet. Play the envs with ?label=human and run the zoo first.")
     names = present(data, names)  # an all-missing column can't be binned
@@ -239,21 +277,20 @@ def main() -> None:
     print(f"{len(data)} sessions · {fams} · {len(names)} features{' · behavior only' if a.behavior_only else ''}")
     if len({r['label'] for r in data}) < 2:
         raise SystemExit("Need at least two classes to train.")
-    print_results("Within-app, each attacker family held out of training", held_out_family_eval(data, names))
+    print("Full evaluation with confidence intervals and ROC curves: python -m detector.evaluate")
 
-    clf = fit(data, names)
-    X = np.array([vector(r["f"], names) for r in data])
-    imp = permutation_importance(clf, X, np.array([r["label"] for r in data]), n_repeats=5,
-                                 random_state=7, scoring="neg_log_loss")
-    print("\nMost useful features (drop in log-likelihood when shuffled):")
-    for n, v in sorted(zip(names, imp.importances_mean), key=lambda t: -t[1])[:10]:
-        print(f"  {n:<26} {v:.3f}")
-
+    bundle = build_bundle(data, names, use_anomaly=not a.no_anomaly)
+    cal = bundle["calibration"]
+    if cal:
+        print(f"Thresholds from {cal['n_humans']} held-out human sessions ({cal['n_groups']} sources): "
+              + ", ".join(f"{f:.1%} -> {t:.3f}" for f, t in cal["thresholds"].items()))
+    else:
+        print("Not enough human sessions to set thresholds; audits will say the model is uncalibrated.")
     if not a.no_save:
         cfg.model_path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump({"model": clf, "features": names, "classes": list(clf.classes_),
-                     "baseline": baseline(data, names), "calibration": calibrate(data, names)}, cfg.model_path)
-        print(f"\nSaved {cfg.model_path}")
+        joblib.dump(bundle, cfg.model_path)
+        print(f"Saved {cfg.model_path} ({len(bundle['features'])} features"
+              f"{', with anomaly score' if bundle['anomaly'] else ''})")
 
 
 if __name__ == "__main__":
