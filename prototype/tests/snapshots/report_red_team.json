@@ -1,0 +1,79 @@
+[
+  {
+    "id": "summary",
+    "heading": "Summary",
+    "sentences": 3,
+    "badges": [],
+    "li": 0,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 0
+  },
+  {
+    "id": "numbers",
+    "heading": "Key numbers",
+    "sentences": 0,
+    "badges": [],
+    "li": 0,
+    "tr": 5,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 1
+  },
+  {
+    "id": "findings",
+    "heading": "Findings",
+    "sentences": 0,
+    "badges": [
+      "medium",
+      "info",
+      "info",
+      "info"
+    ],
+    "li": 4,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 4,
+    "table": 0
+  },
+  {
+    "id": "samples",
+    "heading": "Sample sessions",
+    "sentences": 0,
+    "badges": [],
+    "li": 6,
+    "tr": 0,
+    "figure": 4,
+    "svg": 4,
+    "h3": 0,
+    "table": 0
+  },
+  {
+    "id": "method",
+    "heading": "Method and limits",
+    "sentences": 0,
+    "badges": [],
+    "li": 0,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 0
+  },
+  {
+    "id": "next",
+    "heading": "Next steps",
+    "sentences": 0,
+    "badges": [],
+    "li": 4,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 0
+  }
+]

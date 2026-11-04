@@ -1,0 +1,89 @@
+[
+  {
+    "id": "summary",
+    "heading": "Summary",
+    "sentences": 3,
+    "badges": [],
+    "li": 0,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 0
+  },
+  {
+    "id": "numbers",
+    "heading": "Key numbers",
+    "sentences": 0,
+    "badges": [],
+    "li": 0,
+    "tr": 13,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 1
+  },
+  {
+    "id": "patterns",
+    "heading": "Patterns",
+    "sentences": 0,
+    "badges": [],
+    "li": 0,
+    "tr": 7,
+    "figure": 0,
+    "svg": 1,
+    "h3": 2,
+    "table": 1
+  },
+  {
+    "id": "findings",
+    "heading": "Findings",
+    "sentences": 0,
+    "badges": [
+      "high",
+      "medium"
+    ],
+    "li": 2,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 2,
+    "table": 0
+  },
+  {
+    "id": "samples",
+    "heading": "Sample sessions",
+    "sentences": 0,
+    "badges": [],
+    "li": 12,
+    "tr": 0,
+    "figure": 4,
+    "svg": 4,
+    "h3": 0,
+    "table": 0
+  },
+  {
+    "id": "method",
+    "heading": "Method and limits",
+    "sentences": 0,
+    "badges": [],
+    "li": 0,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 0
+  },
+  {
+    "id": "next",
+    "heading": "Next steps",
+    "sentences": 0,
+    "badges": [],
+    "li": 3,
+    "tr": 0,
+    "figure": 0,
+    "svg": 0,
+    "h3": 0,
+    "table": 0
+  }
+]
