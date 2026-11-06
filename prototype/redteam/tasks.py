@@ -4,7 +4,7 @@ An adapter knows one target's pages. Scripted attackers and simulated agents
 need it to find things to click; the LLM agent only needs the goal in words
 and the success check, so it can attempt tasks on targets without an adapter.
 
-Only the adapter for our own demo (envs/game.html and envs/quiz.html) exists
+Only the adapter for our own demo (envs/game.html, envs/quiz.html, envs/gift.html) exists
 today. A customer's game gets its own adapter class registered in ADAPTERS.
 """
 from __future__ import annotations
@@ -46,6 +46,9 @@ class DemoAdapter:
         "complete_quiz": ("/envs/quiz.html", "quiz",
                           "Answer every question (pick an option or type a short answer), then click Next. "
                           "Stop when the quiz says All done."),
+        "send_gift": ("/envs/gift.html", "gift",
+                      "Do the task shown on the page: add the friend with the gamertag and friend code given, "
+                      "then gift them the coins with the note given, review the gift and send it."),
     }
 
     def path(self, task: str) -> str:
@@ -64,6 +67,8 @@ class DemoAdapter:
                     await self._llm(c, goal)
                 elif env == "game":
                     await self._game(c)
+                elif env == "gift":
+                    await self._gift(c)
                 else:
                     await self._quiz(c)
             finally:
@@ -124,6 +129,30 @@ class DemoAdapter:
             await a.wait(s.reaction_s())
             if await target.count():
                 await a.click_el(target, jitter=s.name != "naive")
+
+    async def _gift(self, c: Context) -> None:
+        """Add the friend from the task, gift the coins, review, send. One step at a time, at this style's pace."""
+        a, s, page = c.actor, c.style, c.actor.page
+        last, jitter = [0.0], s.name != "naive"
+
+        async def click(sel: str) -> None:
+            await self._scan(c, last)
+            await a.wait(s.reaction_s())
+            await a.click_el(page.locator(sel), jitter=jitter)
+
+        async def fill(sel: str, text: str) -> None:
+            await click(sel)
+            await a.type(text, s.humanized_typing)
+
+        await click("#toAdd")
+        await fill("#f-tag", "Nova_77")
+        await fill("#f-code", "RA-4417")
+        await click("#addBtn")
+        await click("button[data-tag='Nova_77']")
+        await fill("#f-amt", "150")
+        await fill("#f-note", "gg")
+        await click("#reviewBtn")
+        await click("#sendBtn")
 
     async def _quiz(self, c: Context) -> None:
         a, s, page = c.actor, c.style, c.actor.page

@@ -13,6 +13,7 @@ origins:
 paths:
   - /envs/game.html
   - /envs/quiz.html
+  - /envs/gift.html
   - /sdk/*
   - /favicon.ico
 

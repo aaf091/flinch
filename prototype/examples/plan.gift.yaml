@@ -1,0 +1,13 @@
+# Red-team plan for the gift flow (envs/gift.html): attackers add a friend and gift coins.
+# Offline against the demo served on this machine. With ANTHROPIC_API_KEY (or Bedrock) set,
+# add llm-teleport or llm-smooth to use a real LLM agent.
+
+target: http://127.0.0.1:8765
+adapter: flinch-demo
+headless: true
+
+runs:
+  - {attacker: naive, count: 4, task: send_gift, matches: 1}
+  - {attacker: humanized, count: 4, task: send_gift, matches: 1}
+  - {attacker: sim-teleport, count: 4, task: send_gift, matches: 1}
+  - {attacker: sim-smooth, count: 4, task: send_gift, matches: 1}
