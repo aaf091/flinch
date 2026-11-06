@@ -173,6 +173,35 @@ TEMPLATES: dict[str, tuple[str, str]] = {
         "Browser window had zero size, which only happens without a screen",
         "Browser window had a normal size",
     ),
+    # task flow (detector/gift.py)
+    "gift_task_ms": (
+        "Took {gift_task_ms:.0f} ms from start to sending, longer than people usually do",
+        "Went from start to sending in {gift_task_ms:.0f} ms, faster than people usually do",
+    ),
+    "gift_extra_views": (
+        "Looked around and went back {gift_extra_views:.0f} times, like a person",
+        "Took the shortest path through every step, with no looking around",
+    ),
+    "gift_field_ms_mean": (
+        "Spent {gift_field_ms_mean:.0f} ms per field on average",
+        "Filled each field in {gift_field_ms_mean:.0f} ms on average, faster than people type",
+    ),
+    "gift_field_ms_cv": (
+        "Time per field varied with what each field needed, like a person",
+        "Spent almost the same time on every field, long or short",
+    ),
+    "gift_paste_frac": (
+        "Pasted into {gift_paste_frac:.0%} of the fields",
+        "Typed every field instead of pasting",
+    ),
+    "gift_review_ms": (
+        "Read the review step for {gift_review_ms:.0f} ms before sending",
+        "Sent {gift_review_ms:.0f} ms after the review step appeared, without stopping to read it",
+    ),
+    "gift_rejected": (
+        "Mistyped and was corrected {gift_rejected:.0f} times, as people do",
+        "Never made a mistake the page had to correct",
+    ),
 }
 
 

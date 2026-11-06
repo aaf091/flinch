@@ -12,6 +12,7 @@ Feature groups
   integrity   : untrusted events, clicks with no approach movement
   probes      : honeypots and active-challenge results
   fingerprint : automation flags from the browser environment
+  task flow   : multi-step flows that move value, like gifting coins (detector/gift.py)
 
 Features that don't apply to a session (no stimuli in a quiz, no typing in the
 game) are NaN, not 0, so "absent" is never confused with "zero milliseconds".
@@ -22,6 +23,8 @@ from __future__ import annotations
 import math
 from bisect import bisect_left, bisect_right
 from statistics import mean, pstdev
+
+from .gift import GIFT_FEATURES, gift_features
 
 NAN = float("nan")
 
@@ -58,6 +61,8 @@ FEATURES = [
     "honeypot", "decoy_click_frac", "challenge_fail", "challenge_ms",
     # fingerprint
     *FINGERPRINT_FEATURES,
+    # task flow (NaN unless the page reports its steps)
+    *GIFT_FEATURES,
     # counts for reason text only
     *COUNT_FEATURES,
 ]
@@ -101,6 +106,7 @@ def extract(events: list, fp: dict | None) -> dict:
     Approach windows don't overlap, and lookups use bisect on sorted times."""
     events = sorted(events, key=lambda e: e[0])
     f = {k: 0.0 for k in FEATURES}
+    f.update({k: NAN for k in GIFT_FEATURES})
     f.update(fingerprint_flags(fp))
     if not events:
         return f
@@ -235,6 +241,8 @@ def extract(events: list, fp: dict | None) -> dict:
     f["challenge_fail"] = float("challenge_fail" in names)
     ch = [e for e in ges if e[2] in ("challenge_pass", "challenge_fail")]
     f["challenge_ms"] = float(ch[-1][3].get("ms", 0)) if ch and isinstance(ch[-1][3], dict) else NAN
+
+    f.update(gift_features(ges))
     return f
 
 

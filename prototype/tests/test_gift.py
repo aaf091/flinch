@@ -111,3 +111,34 @@ def test_375_px_wide_without_sideways_scrolling(browser, site):
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
     assert page.locator("#toAdd").is_visible() and not errors
     c.close()
+
+
+def gift_session(field_ms: list[float], review_ms: float, views: int = 6, pasted: int = 0, rejected: int = 0) -> list:
+    ev, t = [[0.0, "ge", "task_start", {}, 1]], 0.0
+    for _ in range(views - 1):
+        t += 500
+        ev.append([t, "ge", "view", {"view": "x"}, 1])
+    for i, ms in enumerate(field_ms):
+        t += ms
+        ev.append([t, "ge", "field_done", {"field": f"f{i}", "ms": ms, "pasted": i < pasted, "filled": True}, 1])
+    ev += [[t + 10, "ge", "friend_rejected", {}, 1]] * rejected
+    t += 100
+    ev.append([t, "ge", "view", {"view": "review"}, 1])
+    ev.append([t + review_ms, "ge", "gift_sent", {"range": "under_500"}, 1])
+    ev.append([t + review_ms + 1, "ge", "task_end", {"ok": True}, 1])
+    return ev
+
+
+def test_task_flow_features():
+    from detector.features import extract
+    from detector.gift import GIFT_FEATURES
+
+    person = extract(gift_session([2400, 1900, 800, 600], 2200, views=8, rejected=1), {})
+    agent = extract(gift_session([900, 900, 900, 900], 150, pasted=4), {})
+    assert person["gift_extra_views"] == 2 and agent["gift_extra_views"] == 0
+    assert person["gift_field_ms_cv"] > 0.3 and agent["gift_field_ms_cv"] == 0
+    assert agent["gift_paste_frac"] == 1 and person["gift_paste_frac"] == 0
+    assert person["gift_review_ms"] == 2200 and agent["gift_review_ms"] == 150
+    assert person["gift_rejected"] == 1
+    from tests.helpers import game_events
+    assert all(extract(game_events(5), {})[n] != extract(game_events(5), {})[n] for n in GIFT_FEATURES)   # NaN
