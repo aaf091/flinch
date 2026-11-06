@@ -7,6 +7,8 @@
   sim-smooth    the same, but moves along a curved path to look human
   llm-teleport  a real LLM agent acting on screenshots (needs ANTHROPIC_API_KEY or Bedrock)
   llm-smooth    the same with a curved pointer
+  aimbot-snap, aimbot-vision, aimbot-humanized, triggerbot
+                simulated aimbots for our aim trainer only (redteam/aim.py)
 
 Every attacker except naive hides the obvious automation flags (navigator.webdriver
 and the "HeadlessChrome" user agent), as real attackers do, so detection has to
@@ -25,7 +27,8 @@ import random
 import re
 from dataclasses import dataclass
 
-LABELS = {"naive": "script", "humanized": "script"}
+AIMBOTS = ("aimbot-snap", "aimbot-vision", "aimbot-humanized", "triggerbot")
+LABELS = {"naive": "script", "humanized": "script", **{a: "script" for a in AIMBOTS}}
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,8 @@ STYLES = {s.name: s for s in [
     Style("sim-smooth", "bezier", (0.15, 0.05), think=(2.0, 3.0)),
     Style("llm-teleport", "teleport", (0.0, 0.0), llm=True),
     Style("llm-smooth", "bezier", (0.0, 0.0), llm=True),
+    # Aimbots move with their own motion models (redteam/aim.py); pointer and reaction here are unused.
+    *[Style(a, "aim", (0.0, 0.0)) for a in AIMBOTS],
 ]}
 
 

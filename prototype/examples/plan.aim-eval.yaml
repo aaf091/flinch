@@ -1,0 +1,12 @@
+# Labeled aimbot sessions for detector evaluation (make eval-data-aim), offline against the aim trainer.
+# Each session takes about four minutes; three agents run at once (the scope's limit).
+
+target: http://127.0.0.1:8765
+adapter: flinch-aim
+headless: true
+
+runs:
+  - {attacker: aimbot-snap, count: 6, task: aim_session, matches: 1}
+  - {attacker: aimbot-vision, count: 6, task: aim_session, matches: 1}
+  - {attacker: aimbot-humanized, count: 6, task: aim_session, matches: 1}
+  - {attacker: triggerbot, count: 6, task: aim_session, matches: 1}

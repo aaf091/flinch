@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 import random
+import time
 
 from zoo.common import bezier_path
 
@@ -25,8 +26,13 @@ CAPTURE_JS = """(() => {
   const push = (e) => cap.ev.push(e);
   const cls = (k) => !k ? "O" : (k.length === 1 && /[a-z]/i.test(k)) ? "L" : (k.length === 1 && /[0-9]/.test(k)) ? "D"
     : k === " " ? "S" : k === "Enter" ? "E" : k === "Backspace" ? "B" : "O";
-  let last = 0;
-  addEventListener("mousemove", (e) => { const t = now(); if (t - last < 8) return; last = t;
+  // Same sampling as sdk/flinch.js (one move per 16 ms, deltas under pointer lock), so
+  // red-team sessions and real ones are recorded the same way.
+  let last = 0, dx = 0, dy = 0;
+  addEventListener("mousemove", (e) => { const t = now(), locked = !!document.pointerLockElement;
+    if (locked) { dx += e.movementX || 0; dy += e.movementY || 0; }
+    if (t - last < 16) return; last = t;
+    if (locked) { push([t, "ml", Math.round(dx), Math.round(dy), e.isTrusted ? 1 : 0]); dx = dy = 0; return; }
     push([t, "mm", e.clientX, e.clientY, e.isTrusted ? 1 : 0]); }, { passive: true, capture: true });
   addEventListener("mousedown", (e) => push([now(), "md", e.clientX, e.clientY, e.isTrusted ? 1 : 0]), true);
   addEventListener("mouseup", (e) => push([now(), "mu", e.clientX, e.clientY, e.isTrusted ? 1 : 0]), true);
@@ -93,6 +99,61 @@ class Actor:
             await self.page.mouse.up()
         self.x, self.y = x, y
         return True
+
+    async def aim(self, pts: list[tuple[float, float]], step_s: float, fire: bool = False, settle_s: float = 0.0,
+                  action: str = "aim") -> bool:
+        """Move along `pts` (one mouse move per point, `step_s` apart) and optionally fire at the end.
+        One governed action, like a click. False if the shot was refused."""
+        self.stop.check()
+        x, y = pts[-1]
+        if fire:
+            forbidden = await self.guard.check_click(self.page, x, y)
+            if forbidden:
+                self.refused.append(forbidden)
+                self.gov.log.write("refused", self.agent, self.page.url, action="shoot", x=round(x), y=round(y),
+                                   rule=forbidden)
+                return False
+        await self._act("shoot" if fire else action, x=round(x), y=round(y))
+        # Keep to wall-clock time: a mouse move takes about one frame in the browser, so when
+        # we fall behind, skip points (never the last) instead of stretching the movement.
+        t0 = time.monotonic()
+        for i, (px, py) in enumerate(pts):
+            self.stop.check()
+            due, last = (i + 1) * step_s, i == len(pts) - 1
+            if not last and time.monotonic() - t0 > due + step_s:
+                continue
+            await self.page.mouse.move(px, py)
+            await self.stop.sleep(due - (time.monotonic() - t0))
+        self.x, self.y = x, y
+        if fire:
+            await self.stop.sleep(settle_s)
+            await self.page.mouse.down()
+            await self.stop.sleep(max(0.03, random.gauss(0.07, 0.015)))
+            await self.page.mouse.up()
+        return True
+
+    async def hold(self, down: bool) -> bool:
+        """Press or release the mouse button where the pointer is (tracking drills).
+        Releasing always works, even while stopping. False if the press was refused."""
+        if not down:
+            await self.page.mouse.up()
+            return True
+        self.stop.check()
+        forbidden = await self.guard.check_click(self.page, self.x, self.y)
+        if forbidden:
+            self.refused.append(forbidden)
+            self.gov.log.write("refused", self.agent, self.page.url, action="hold", rule=forbidden)
+            return False
+        await self._act("hold", x=round(self.x), y=round(self.y))
+        await self.page.mouse.down()
+        return True
+
+    async def follow(self, x: float, y: float) -> None:
+        """One mouse move while the button is held. Only between hold(True) and hold(False):
+        the hold is the governed action, as a drag is one action for a person."""
+        self.stop.check()
+        await self.page.mouse.move(x, y)
+        self.x, self.y = x, y
 
     async def click_el(self, locator, jitter: bool = True) -> bool:
         b = await locator.bounding_box()

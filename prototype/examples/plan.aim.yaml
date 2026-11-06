@@ -1,0 +1,25 @@
+# Red-team plan for the aim trainer (make demo-aim): each simulated aimbot plays one full session.
+# Offline against envs/aim.html served on this machine.
+
+audit_id: demo-aim
+target: http://127.0.0.1:8765
+adapter: flinch-aim
+headless: true
+
+runs:
+  - attacker: aimbot-snap        # jumps straight onto each target
+    count: 1
+    task: aim_session
+    matches: 1
+  - attacker: aimbot-vision      # finds targets from pixels, smooth fixed-length moves
+    count: 1
+    task: aim_session
+    matches: 1
+  - attacker: aimbot-humanized   # human-like reaction, overshoot, tremor
+    count: 1
+    task: aim_session
+    matches: 1
+  - attacker: triggerbot         # simulated human aim, the bot fires the instant it's on target
+    count: 1
+    task: aim_session
+    matches: 1

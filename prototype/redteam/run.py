@@ -38,7 +38,7 @@ from server.store import Store, pointer_path
 from zoo.common import VIEWPORT
 
 from .actor import CAPTURE_JS, Actor
-from .attackers import STEALTH_JS, STYLES, LLMDriver, llm_available
+from .attackers import AIMBOTS, STEALTH_JS, STYLES, LLMDriver, llm_available
 from .control import FORCE_AFTER_S, Governor, Stop, Stopped, install_signals, remove_signals, watch
 from .guard import BROWSER_ARGS, Guard, context_options
 from .log import AuditLog
@@ -84,6 +84,10 @@ def check_plan(plan: Plan, scope: Scope) -> None:
         if STYLES[r.attacker].llm and not llm_available():
             raise ScopeError(f"{r.attacker} needs ANTHROPIC_API_KEY (or FLINCH_LLM_PROVIDER=bedrock). "
                              "Offline, use sim-teleport or sim-smooth.")
+        allowed = adapter.attackers
+        if (r.attacker in AIMBOTS) if allowed is None else (r.attacker not in allowed):
+            raise ScopeError(f"The {adapter.name} adapter can't run {r.attacker!r}. "
+                             "Aimbots only run on flinch-aim, and flinch-aim only runs aimbots.")
         if r.task not in adapter.tasks:
             raise ScopeError(f"The {adapter.name} adapter can't do {r.task!r}. It can do: {sorted(adapter.tasks)}")
         url = plan.target.rstrip("/") + adapter.path(r.task)
