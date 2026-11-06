@@ -239,8 +239,8 @@ def extract(events: list, fp: dict | None) -> dict:
 
 
 def completed(events: list) -> bool:
-    """True when the session reached the end of its task (game or quiz)."""
-    return any(e[1] == "ge" and e[2] in ("game_end", "quiz_end") for e in events)
+    """True when the session reached the end of its task (game, quiz or gift)."""
+    return any(e[1] == "ge" and e[2] in ("game_end", "quiz_end", "task_end") for e in events)
 
 
 def vector(feats: dict, names: list[str]) -> list[float]:

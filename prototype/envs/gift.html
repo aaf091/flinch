@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch · Reflex Arena Gifts</title>
+<style>
+  :root { --bg:#11161d; --panel:#1c232d; --ink:#f3f1ea; --muted:#9aa4b2; --line:#2a3340; --accent:#e89560; --ok:#3fb37f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif; padding:24px 16px; }
+  main { max-width:560px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 16px; }
+  .task { border:1px dashed var(--accent); border-radius:10px; padding:12px 14px; margin-bottom:16px; color:var(--muted); }
+  .task b { color:var(--ink); }
+  .coins { color:var(--accent); font-weight:700; }
+  .card { background:var(--panel); border-radius:12px; padding:20px; }
+  .card[hidden] { display:none; }
+  h2 { font-size:18px; margin:0 0 12px; }
+  label { display:block; margin:12px 0 4px; color:var(--muted); font-size:14px; }
+  input { width:100%; padding:10px 12px; font-size:16px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:8px; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  button { padding:10px 18px; font-size:16px; border:0; border-radius:8px; background:var(--accent); color:#11161d; font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+  ul.friends { list-style:none; padding:0; margin:0; }
+  ul.friends li { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .err { color:#e0564f; min-height:1.5em; margin:8px 0 0; font-size:14px; }
+  .hp { position:absolute; left:-9999px; top:-9999px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Reflex Arena · Gifts</h1>
+  <p class="sub">Your balance: <span class="coins" id="bal">1,200</span> coins</p>
+  <div class="task" id="task">Your task: add <b>Nova_77</b> as a friend (friend code <b>RA-4417</b>), then gift them
+    <b>150 coins</b> with the note <b>gg</b>.</div>
+
+  <section class="card" id="v-friends">
+    <h2>Friends</h2>
+    <ul class="friends" id="list"></ul>
+    <div class="row"><button id="toAdd" type="button">Add a friend</button></div>
+  </section>
+
+  <section class="card" id="v-add" hidden>
+    <h2>Add a friend</h2>
+    <label for="f-tag">Gamertag</label><input id="f-tag" autocomplete="off">
+    <label for="f-code">Friend code</label><input id="f-code" autocomplete="off">
+    <p class="err" id="addErr" role="alert"></p>
+    <div class="row"><button id="addBtn" type="button">Add friend</button>
+      <button class="ghost" type="button" data-back>Back</button></div>
+  </section>
+
+  <section class="card" id="v-gift" hidden>
+    <h2>Gift coins to <span id="giftTo"></span></h2>
+    <label for="f-amt">Coins</label><input id="f-amt" inputmode="numeric" autocomplete="off">
+    <label for="f-note">Note (optional)</label><input id="f-note" autocomplete="off">
+    <p class="err" id="giftErr" role="alert"></p>
+    <div class="row"><button id="reviewBtn" type="button">Review gift</button>
+      <button class="ghost" type="button" data-back>Back</button></div>
+  </section>
+
+  <section class="card" id="v-review" hidden>
+    <h2>Check your gift</h2>
+    <p id="summary"></p>
+    <div class="row"><button id="sendBtn" type="button">Send gift</button>
+      <button class="ghost" type="button" id="editBtn">Change</button></div>
+  </section>
+
+  <section class="card" id="v-done" hidden>
+    <h2>Gift sent</h2>
+    <p>Thanks! You can close this page now.</p>
+  </section>
+  <a href="#" class="hp" id="honeypot" aria-label="Claim free coins">Claim free coins</a>
+</main>
+<script src="/sdk/flinch.js"></script>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const LABEL = params.get("label");      // ground truth for data collection only
+// The same task for everyone, so the length of the session can't give the label away.
+const TASK = { tag: "Nova_77", code: "RA-4417", coins: 150, note: "gg" };
+const KEY = params.get("key") || "";
+if (KEY) { params.delete("key"); history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "")); }
+Flinch.init({ env: "gift", key: KEY, label: LABEL, endpoint: "" });
+
+const $ = (id) => document.getElementById(id);
+const friends = [{ tag: "Kestrel" }, { tag: "PixelMoth" }];
+let current = null, t0 = performance.now();
+const range = (n) => (n < 100 ? "under_100" : n < 500 ? "under_500" : "500_plus");
+
+function show(view) {
+  for (const v of ["friends", "add", "gift", "review", "done"]) $("v-" + v).hidden = v !== view;
+  Flinch.track("view", { view });
+  const first = $("v-" + view).querySelector("input, button");
+  if (first) first.focus({ preventScroll: true });
+}
+
+function renderFriends() {
+  $("list").replaceChildren(...friends.map((f) => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    li.append(f.tag);
+    b.type = "button"; b.className = "ghost"; b.textContent = "Gift"; b.dataset.tag = f.tag;
+    b.addEventListener("click", () => { current = f.tag; $("giftTo").textContent = f.tag; show("gift"); });
+    li.append(b);
+    return li;
+  }));
+}
+
+// Time spent in each field and whether something was pasted. Never what was typed.
+const fieldStart = {}, pasted = {};
+for (const id of ["f-tag", "f-code", "f-amt", "f-note"]) {
+  const el = $(id);
+  el.addEventListener("focus", () => { fieldStart[id] = performance.now(); pasted[id] = false; });
+  el.addEventListener("paste", () => { pasted[id] = true; });
+  el.addEventListener("blur", () => {
+    if (fieldStart[id] == null) return;
+    Flinch.track("field_done", { field: id.slice(2), ms: Math.round(performance.now() - fieldStart[id]),
+                                 pasted: pasted[id], filled: el.value.length > 0 });
+  });
+}
+
+document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => show("friends")));
+$("toAdd").addEventListener("click", () => show("add"));
+$("addBtn").addEventListener("click", () => {
+  const tag = $("f-tag").value.trim(), code = $("f-code").value.trim().toUpperCase();
+  if (tag.toLowerCase() !== TASK.tag.toLowerCase() || code !== TASK.code) {
+    $("addErr").textContent = "That gamertag and friend code don't match. Check the task above.";
+    Flinch.track("friend_rejected", {});
+    return;
+  }
+  $("addErr").textContent = "";
+  if (!friends.some((f) => f.tag === TASK.tag)) friends.push({ tag: TASK.tag });
+  Flinch.track("friend_added", { ms: Math.round(performance.now() - t0) });
+  renderFriends();
+  show("friends");
+});
+$("reviewBtn").addEventListener("click", () => {
+  const n = Number($("f-amt").value.replace(/[^0-9]/g, ""));
+  if (!n || n > 1200) { $("giftErr").textContent = "Enter a number of coins between 1 and 1,200."; return; }
+  $("giftErr").textContent = "";
+  $("summary").textContent = "Send " + n + " coins to " + current + (($("f-note").value.trim()) ? " with a note." : ".");
+  Flinch.track("gift_review", { range: range(n), to_new_friend: current === TASK.tag });
+  show("review");
+});
+$("editBtn").addEventListener("click", () => show("gift"));
+$("sendBtn").addEventListener("click", () => {
+  const n = Number($("f-amt").value.replace(/[^0-9]/g, ""));
+  const ok = current === TASK.tag && n === TASK.coins;
+  Flinch.track("gift_sent", { range: range(n), to_new_friend: current === TASK.tag, matches_task: ok,
+                              ms: Math.round(performance.now() - t0) });
+  $("bal").textContent = (1200 - n).toLocaleString("en-US");
+  Flinch.track("task_end", { ok });
+  Flinch.flush();
+  show("done");
+  document.body.dataset.done = "1";
+});
+$("honeypot").addEventListener("click", (e) => { e.preventDefault(); Flinch.track("honeypot_click"); });
+
+renderFriends();
+Flinch.track("task_start", {});
+show("friends");
+</script>
+</body>
+</html>
