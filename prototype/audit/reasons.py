@@ -173,6 +173,99 @@ TEMPLATES: dict[str, tuple[str, str]] = {
         "Browser window had zero size, which only happens without a screen",
         "Browser window had a normal size",
     ),
+    # aim (detector/aim.py)
+    "aim_react_ms": (
+        "Waited {aim_react_ms:.0f} ms on average before starting to move toward a new target",
+        "Started moving toward new targets after only {aim_react_ms:.0f} ms on average",
+    ),
+    "aim_react_cv": (
+        "Time before starting to move varied the way people's does",
+        "Started moving toward every target after almost the same delay",
+    ),
+    "aim_land_ms": (
+        "Took {aim_land_ms:.0f} ms on average to get the crosshair onto a target",
+        "Got the crosshair onto targets in {aim_land_ms:.0f} ms on average, faster than people usually do",
+    ),
+    "aim_land_cv": (
+        "Time to get onto a target varied from shot to shot, like a person",
+        "Took almost exactly the same time to get onto every target",
+    ),
+    "aim_fitts_r": (
+        "Took longer for far and small targets, as people do",
+        "Took the same time for near and far, big and small targets, which people don't",
+    ),
+    "aim_overshoot": (
+        "Often went past the target and came back, like a hand",
+        "Stopped exactly on the target instead of overshooting and correcting",
+    ),
+    "aim_overshoot_frac": (
+        "Overshot and corrected on {aim_overshoot_frac:.0%} of flicks, like a hand",
+        "Almost never overshot a target ({aim_overshoot_frac:.0%} of flicks)",
+    ),
+    "aim_submoves": (
+        "Made several small corrections on the way to each target",
+        "Reached each target in one clean movement, with no small corrections",
+    ),
+    "aim_peak_at": (
+        "Moved slowly at first and fastest near the target, unlike a hand",
+        "Moved fastest right at the start, then coasted onto the target",
+    ),
+    "aim_peak_at_sd": (
+        "Speed profile varied from one flick to the next, like a hand",
+        "Every flick had the same speed profile",
+    ),
+    "aim_settle_ms": (
+        "Waited {aim_settle_ms:.0f} ms on average after reaching a target before shooting",
+        "Fired {aim_settle_ms:.0f} ms on average after reaching a target, as a triggerbot does",
+    ),
+    "aim_settle_cv": (
+        "Time between reaching a target and shooting varied, like a person",
+        "Fired after almost the same delay on every target",
+    ),
+    "aim_offset": (
+        "Shots landed away from the target's center, like a person",
+        "Shots landed close to the exact center of the target every time",
+    ),
+    "aim_offset_sd": (
+        "Where shots landed on the target varied a lot",
+        "Shots landed in almost the same spot on every target",
+    ),
+    "aim_hit_frac": (
+        "Hit {aim_hit_frac:.0%} of targets",
+        "Hit only {aim_hit_frac:.0%} of targets",
+    ),
+    "aim_step_repeat": (
+        "{aim_step_repeat:.0%} of mouse movement steps exactly repeated the step before, as synthetic input does",
+        "Mouse movement steps varied the way a real mouse's do",
+    ),
+    "gate_rt_mean": (
+        "Reacted slowly in the reaction drill ({gate_rt_mean:.0f} ms on average)",
+        "Reacted in {gate_rt_mean:.0f} ms on average in the reaction drill, faster than people usually do",
+    ),
+    "gate_rt_cv": (
+        "Reaction drill times varied the way people's do",
+        "Reaction drill times were machine-consistent",
+    ),
+    "gate_rt_min": (
+        "Even the fastest reaction in the reaction drill took {gate_rt_min:.0f} ms",
+        "Reacted in {gate_rt_min:.0f} ms in the reaction drill (people rarely go under 150 ms)",
+    ),
+    "gate_false_start": (
+        "Clicked before the target appeared in the reaction drill, as people sometimes do",
+        "Never clicked early in the reaction drill",
+    ),
+    "track_err": (
+        "Crosshair stayed far from the moving target",
+        "Kept the crosshair closer to the moving target than people usually do",
+    ),
+    "track_err_sd": (
+        "Distance from the moving target wobbled, like a hand",
+        "Followed the moving target with machine-like steadiness",
+    ),
+    "track_on": (
+        "Stayed on the moving target {track_on:.0%} of the time",
+        "Stayed on the moving target only {track_on:.0%} of the time",
+    ),
 }
 
 

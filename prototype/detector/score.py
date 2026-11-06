@@ -74,6 +74,17 @@ RULES: list[Rule] = [
          lambda f: f["think_mean"] > 0 and f["think_cv"] < 0.15 and f["n_clicks"] >= 6),
     Rule("agent", 0.6, "ruler-straight pointer paths", "path_straightness_mean", "low",
          lambda f: f["n_clicks"] >= 3 and f["path_straightness_mean"] < 1.02 and f["jitter_frac"] < 0.05),
+    # Aim (shooters and the aim trainer). Provisional thresholds from published human
+    # reaction and pointing studies; recalibrate on real players' aim data.
+    Rule("script", 1.5, "fired the instant the crosshair reached targets (triggerbot)", "aim_settle_ms", "low",
+         lambda f: f["aim_settle_ms"] < 20),
+    Rule("script", 1.2, "superhuman reaction in the reaction drill", "gate_rt_min", "low",
+         lambda f: f["gate_rt_min"] < 120),
+    Rule("script", 1.0, "same time to reach every target", "aim_land_cv", "low", lambda f: f["aim_land_cv"] < 0.08),
+    Rule("script", 0.8, "never overshot a target", "aim_overshoot_frac", "low",
+         lambda f: f["aim_overshoot_frac"] < 0.03 and f["aim_submoves"] < 1.3),
+    Rule("script", 1.5, "mouse movement steps exactly repeat", "aim_step_repeat", "high",
+         lambda f: f["aim_step_repeat"] > 0.3),
     Rule("human", 1.0, "natural pointer micro-corrections", "jitter_frac", "high", lambda f: f["jitter_frac"] > 0.15),
     Rule("human", 0.8, "curved approach paths", "path_straightness_mean", "high",
          lambda f: 1.05 < f["path_straightness_mean"] < 2.0),

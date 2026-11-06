@@ -12,6 +12,7 @@ Feature groups
   integrity   : untrusted events, clicks with no approach movement
   probes      : honeypots and active-challenge results
   fingerprint : automation flags from the browser environment
+  aim         : flick, reaction and tracking measures for shooters (detector/aim.py)
 
 Features that don't apply to a session (no stimuli in a quiz, no typing in the
 game) are NaN, not 0, so "absent" is never confused with "zero milliseconds".
@@ -22,6 +23,8 @@ from __future__ import annotations
 import math
 from bisect import bisect_left, bisect_right
 from statistics import mean, pstdev
+
+from .aim import AIM_FEATURES, aim_features
 
 NAN = float("nan")
 
@@ -58,6 +61,8 @@ FEATURES = [
     "honeypot", "decoy_click_frac", "challenge_fail", "challenge_ms",
     # fingerprint
     *FINGERPRINT_FEATURES,
+    # aim (NaN unless the game reports targets)
+    *AIM_FEATURES,
     # counts for reason text only
     *COUNT_FEATURES,
 ]
@@ -96,11 +101,53 @@ def _stats(xs, fn):
     return fn(xs) if xs else NAN
 
 
+BOX = ("left", "top", "w", "h")
+
+
+def normalize(events: list) -> list:
+    """Sorted events, with pointer-lock movement ("ml": dx, dy) turned into positions ("mm").
+
+    Under pointer lock the browser reports only movement, and clicks carry a frozen
+    cursor position. Positions are rebuilt by adding up the movement, re-anchored on
+    the crosshair position the game reports with each target and kept inside the
+    arena, so a locked session gives the same features as an unlocked one.
+    """
+    out, x, y, locked, box = [], None, None, False, None
+    for e in sorted(events, key=lambda e: e[0]):
+        kind = e[1]
+        if kind == "ge" and isinstance(e[3], dict):
+            p = e[3]
+            if e[2] in ("game_start", "arena") and all(isinstance(p.get(k), (int, float)) for k in BOX):
+                box = (p["left"], p["top"], p["left"] + p["w"], p["top"] + p["h"])
+            elif e[2] in ("target_spawn", "track_start") and locked and isinstance(p.get("cx"), (int, float)):
+                x, y = p["cx"], p["cy"]
+            elif e[2] == "lock" and not p.get("on"):
+                locked = False
+            out.append(e)
+        elif kind == "ml":
+            if x is None:
+                x, y = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2) if box else (0.0, 0.0)
+            x, y = x + e[2], y + e[3]
+            if box:
+                x, y = min(max(x, box[0]), box[2]), min(max(y, box[1]), box[3])
+            locked = True
+            out.append([e[0], "mm", x, y, e[4]])
+        elif kind == "mm":
+            locked, x, y = False, e[2], e[3]
+            out.append(e)
+        elif kind in ("md", "mu") and locked:
+            out.append([e[0], kind, x, y, e[4]])
+        else:
+            out.append(e)
+    return out
+
+
 def extract(events: list, fp: dict | None) -> dict:
     """Every loop below is linear in the number of events (plus one sort).
     Approach windows don't overlap, and lookups use bisect on sorted times."""
-    events = sorted(events, key=lambda e: e[0])
+    events = normalize(events)
     f = {k: 0.0 for k in FEATURES}
+    f.update({k: NAN for k in AIM_FEATURES})
     f.update(fingerprint_flags(fp))
     if not events:
         return f
@@ -235,6 +282,8 @@ def extract(events: list, fp: dict | None) -> dict:
     f["challenge_fail"] = float("challenge_fail" in names)
     ch = [e for e in ges if e[2] in ("challenge_pass", "challenge_fail")]
     f["challenge_ms"] = float(ch[-1][3].get("ms", 0)) if ch and isinstance(ch[-1][3], dict) else NAN
+
+    f.update(aim_features(events))
     return f
 
 
