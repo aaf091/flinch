@@ -21,6 +21,8 @@
  *
  * Event format: [t_ms, type, a, b, trusted]
  *   mm/md/mu  mouse (or pen) move/down/up   a=x, b=y
+ *   ml        mouse move under pointer lock  a=dx, b=dy (summed since the last ml; games
+ *             that lock the pointer, like shooters, only report movement, not position)
  *   tm/td/tu  touch move/down/up            a=x, b=y
  *   kd/ku     key down/up                   a=key class
  *   sc        scroll                        a=scrollY
@@ -43,7 +45,7 @@
   var S = {
     key: "", env: "web", label: null, endpoint: DEFAULT_ENDPOINT,
     sid: null, buf: [], sent: 0, on: false, started: false, stopped: false,
-    waitConsent: false, t0: 0, lastMove: 0, timer: null, listeners: [],
+    waitConsent: false, t0: 0, lastMove: 0, timer: null, listeners: [], dx: 0, dy: 0,
   };
 
   var now = function () { return Math.round((performance.now() - S.t0) * 10) / 10; };
@@ -105,9 +107,15 @@
   function listen() {
     var cap = { capture: true, passive: true };
     on(window, "pointermove", function (e) {
-      var t = now();
+      var t = now(), locked = !!document.pointerLockElement;
+      if (locked) { S.dx += e.movementX || 0; S.dy += e.movementY || 0; }
       if (t - S.lastMove < MOVE_MS) return;     // about 60 per second is plenty
       S.lastMove = t;
+      if (locked) {
+        push([t, "ml", Math.round(S.dx), Math.round(S.dy), e.isTrusted ? 1 : 0]);
+        S.dx = S.dy = 0;
+        return;
+      }
       push([t, pointerKind(e) + "m", Math.round(e.clientX), Math.round(e.clientY), e.isTrusted ? 1 : 0]);
     }, cap);
     on(window, "pointerdown", function (e) {

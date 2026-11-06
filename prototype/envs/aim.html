@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flinch · Aim Trainer</title>
+<style>
+  :root { --bg:#11161d; --panel:#1c232d; --ink:#f3f1ea; --muted:#9aa4b2; --accent:#e89560; --line:#252d38; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.4 system-ui, sans-serif;
+         display:flex; flex-direction:column; align-items:center; padding:24px 16px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { margin:0 0 12px; color:var(--muted); max-width:720px; text-align:center; }
+  #hud { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 20px; margin-bottom:10px; color:var(--muted); }
+  #hud b { color:var(--ink); }
+  #stage { display:flex; gap:16px; width:100%; max-width:1200px; align-items:flex-start; justify-content:center; }
+  #wrap { position:relative; flex:1 1 auto; max-width:960px; aspect-ratio:16/10; background:var(--panel);
+          border-radius:12px; overflow:hidden; user-select:none; -webkit-user-select:none; touch-action:none; }
+  #arena { display:block; width:100%; height:100%; cursor:none; }
+  #msg { position:absolute; top:10px; left:0; right:0; text-align:center; color:var(--muted); pointer-events:none; }
+  .overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+             gap:12px; padding:16px; text-align:center; background:#11161de8; }
+  .overlay[hidden] { display:none; }
+  .overlay h2 { margin:0; font-size:22px; }
+  .overlay p { margin:0; color:var(--muted); max-width:440px; }
+  button { font:inherit; font-size:18px; padding:12px 28px; border:0; border-radius:10px; background:var(--accent);
+           color:#11161d; font-weight:600; cursor:pointer; }
+  button:focus-visible { outline:3px solid var(--ink); outline-offset:3px; }
+  #demo { flex:0 0 240px; background:var(--panel); border-radius:12px; padding:14px; font-size:14px; }
+  #demo[hidden] { display:none; }
+  #demo h2 { font-size:15px; margin:0 0 8px; }
+  #demo .verdict { font-size:22px; font-weight:700; margin:4px 0; }
+  #demo ul { margin:8px 0 0; padding-left:18px; color:var(--muted); }
+  #demo .note { color:var(--muted); margin:8px 0 0; }
+  @media (max-width: 760px) {
+    body { padding:16px; }
+    #stage { flex-direction:column; align-items:stretch; }
+    #demo { flex:none; }
+    .overlay h2 { font-size:18px; }
+    .overlay p { font-size:14px; }
+    button { font-size:16px; padding:10px 22px; }
+  }
+</style>
+</head>
+<body>
+  <h1>Aim Trainer</h1>
+  <p class="sub">Three short drills, about four minutes in all. Your mouse movement and clicks are recorded to study
+    how people aim. Nothing you type and nothing that identifies you is recorded.</p>
+  <div id="hud" aria-live="polite">
+    <span>Drill <b id="mode">–</b></span>
+    <span>Target <b id="prog">0/0</b></span>
+    <span>Hits <b id="hits">0</b></span>
+    <span>Avg time <b id="avg">–</b></span>
+  </div>
+  <div id="stage">
+    <div id="wrap">
+      <canvas id="arena" aria-label="Aiming area"></canvas>
+      <div id="msg"></div>
+      <div class="overlay" id="ov">
+        <h2 id="ovTitle">Ready?</h2>
+        <p id="ovText">Flick: click each red target as fast as you can. Then a reaction drill and a tracking drill.
+          Press Esc any time to pause.</p>
+        <button id="ovBtn" type="button">Start</button>
+      </div>
+    </div>
+    <aside id="demo" hidden aria-live="polite">
+      <h2>Flinch live score</h2>
+      <div class="verdict" id="dVerdict">Waiting</div>
+      <div id="dRisk"></div>
+      <ul id="dReasons"></ul>
+      <p class="note" id="dNote">Scores update every few seconds. Demo mode only: real players never see this.</p>
+    </aside>
+  </div>
+
+<script src="/sdk/flinch.js"></script>
+<script>
+"use strict";
+const params = new URLSearchParams(location.search);
+const LABEL = params.get("label");          // ground truth for data collection only
+const DEMO = params.get("demo") === "1";    // show the live score panel (our demos, never real players)
+const NO_LOCK = params.get("lock") === "0"; // play with the normal cursor instead of pointer lock
+const SEED = parseSeed(params.get("seed"));
+
+// Fixed for everyone, like the Reflex Arena: if humans and bots played different
+// numbers of targets, session length alone would give away the label.
+const FLICKS = 30, GATES = 20, TRACKS = 8, TRACK_MS = 3000;
+const FLICK_TIMEOUT = 2500, GATE_TIMEOUT = 1500;
+const TARGET = "#ff4d6d";                   // the only pixels of this color are targets
+const MODES = ["flick", "gate", "track"];
+const NAMES = { flick: "Flick", gate: "Reaction", track: "Tracking" };
+const INTRO = {
+  flick: "Click each red target as fast as you can.",
+  gate: "Keep still. A target appears near your crosshair after a random wait. Click it the moment you see it. " +
+        "Clicking early restarts the wait.",
+  track: "Hold the mouse button down and keep the crosshair on the moving target.",
+};
+
+// Keys come from the address bar for local testing and demos, then are removed
+// from it so they aren't copied along with the link.
+const KEY = params.get("key") || "";
+const SK = params.get("sk") || "";          // demo mode only: reads back this session's score
+for (const p of ["key", "sk"]) params.delete(p);
+history.replaceState(null, "", location.pathname + (params.size ? "?" + params : ""));
+Flinch.init({ env: "aim", key: KEY, label: LABEL, endpoint: "" });
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("arena"), ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1;
+
+/* ------------------------------------------------------------ schedule */
+function parseSeed(s) {
+  const n = Number.parseInt(s, 10);
+  return Number.isFinite(n) && n >= 0 ? n >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
+}
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Every target, delay and tracking path, from the seed alone (never from how the player plays). */
+function buildSchedule(seed) {
+  const rnd = mulberry32(seed), u = (a, b) => a + rnd() * (b - a), pick = (xs) => xs[Math.floor(rnd() * xs.length)];
+  const flick = [];
+  let px = 0.5, py = 0.5;
+  for (let i = 0; i < FLICKS; i++) {
+    let x, y, tries = 0;
+    do { x = u(0.08, 0.92); y = u(0.12, 0.9); } while (Math.hypot(x - px, (y - py) * 0.625) < 0.22 && ++tries < 50);
+    flick.push({ x, y, r: pick([14, 20, 28]), delay: Math.round(u(250, 700)) });
+    px = x; py = y;
+  }
+  const gate = [];
+  for (let i = 0; i < GATES; i++) {
+    const a = u(0, 2 * Math.PI), d = u(0, 60);
+    gate.push({ dx: Math.cos(a) * d, dy: Math.sin(a) * d, r: 26, delay: Math.round(u(1000, 3500)) });
+  }
+  const track = [];
+  for (let i = 0; i < TRACKS; i++) {
+    track.push({ r: 22, ax: [u(0.12, 0.22), u(0.06, 0.14)], ay: [u(0.1, 0.18), u(0.05, 0.12)],
+                 fx: [u(0.25, 0.6), u(0.7, 1.3)], fy: [u(0.2, 0.5), u(0.6, 1.2)],
+                 phx: [u(0, 6.28), u(0, 6.28)], phy: [u(0, 6.28), u(0, 6.28)] });
+  }
+  return { flick, gate, track };
+}
+const SCHED = buildSchedule(SEED);
+
+/* ------------------------------------------------------------ state */
+const S = { mode: null, i: 0, item: null, timers: [], hits: 0, times: [], cx: 0, cy: 0,
+            held: false, active: false, locked: false, wantLock: false, wasLocked: false, started: false, done: false };
+const later = (ms, fn) => S.timers.push(setTimeout(fn, ms));
+const clearTimers = () => { S.timers.forEach(clearTimeout); S.timers = []; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const r1 = (v) => Math.round(v * 10) / 10;
+const scale = () => Math.max(0.6, Math.min(1, W / 960));
+const count = (m) => ({ flick: FLICKS, gate: GATES, track: TRACKS })[m];
+
+function rect() { return canvas.getBoundingClientRect(); }
+/** Positions in events are page (client) coordinates, the same space as the SDK's pointer events. */
+function client(x, y) { const b = rect(); return { x: r1(b.left + x), y: r1(b.top + y) }; }
+function emit(name, payload) { Flinch.track(name, payload); }
+function arenaPayload() { const b = rect(); return { left: r1(b.left), top: r1(b.top), w: r1(W), h: r1(H) }; }
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  const b = rect();
+  W = b.width; H = b.height;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  S.cx = clamp(S.cx || W / 2, 0, W); S.cy = clamp(S.cy || H / 2, 0, H);
+  if (S.started && !S.done) emit("arena", arenaPayload());
+}
+addEventListener("resize", resize);
+resize();
+
+/* ------------------------------------------------------------ input */
+function setCrosshair(e) {
+  if (S.locked) {
+    S.cx = clamp(S.cx + (e.movementX || 0), 0, W);
+    S.cy = clamp(S.cy + (e.movementY || 0), 0, H);
+  } else {
+    const b = rect();
+    S.cx = clamp(e.clientX - b.left, 0, W);
+    S.cy = clamp(e.clientY - b.top, 0, H);
+  }
+}
+
+document.addEventListener("pointermove", (e) => {
+  if (S.locked || e.target === canvas) setCrosshair(e);
+});
+document.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !(S.locked || e.target === canvas)) return;
+  if (!S.locked) setCrosshair(e);
+  S.held = true;
+  shoot();
+});
+document.addEventListener("pointerup", () => { S.held = false; });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+function requestLock() {
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  if (NO_LOCK || coarse || !canvas.requestPointerLock) { S.wantLock = false; return; }
+  S.wantLock = true;
+  const plain = () => {
+    try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => { S.wantLock = false; }); }
+    catch (_) { S.wantLock = false; }
+  };
+  try {
+    const p = canvas.requestPointerLock({ unadjustedMovement: true });   // raw mouse input, like shooters
+    // Raw input isn't supported everywhere: then lock without it. Any other failure: play with the cursor.
+    if (p && p.catch) p.catch((e) => { if (e && e.name === "NotSupportedError") plain(); else S.wantLock = false; });
+  } catch (_) {
+    plain();
+  }
+}
+document.addEventListener("pointerlockchange", () => {
+  S.locked = document.pointerLockElement === canvas;
+  if (S.locked) S.wasLocked = true;
+  if (S.started) emit("lock", { on: S.locked });
+  if (!S.locked && S.wantLock && S.wasLocked && S.active) pause();
+});
+document.addEventListener("pointerlockerror", () => { S.wantLock = false; });
+
+/* ------------------------------------------------------------ overlay */
+let onOverlay = null;
+function overlay(title, text, label, fn) {
+  $("ovTitle").textContent = title; $("ovText").textContent = text; $("ovBtn").textContent = label;
+  $("ov").hidden = false; onOverlay = fn;
+  $("ovBtn").focus({ preventScroll: true });
+}
+$("ovBtn").addEventListener("click", () => {
+  if (!onOverlay) return;
+  const fn = onOverlay; onOverlay = null;
+  $("ov").hidden = true;
+  fn();
+});
+
+function hud() {
+  $("mode").textContent = S.mode ? NAMES[S.mode] : "–";
+  $("prog").textContent = S.mode ? Math.min(S.i + 1, count(S.mode)) + "/" + count(S.mode) : "0/0";
+  $("hits").textContent = S.hits;
+  $("avg").textContent = S.times.length ? Math.round(S.times.reduce((a, b) => a + b, 0) / S.times.length) + " ms" : "–";
+}
+
+/* ------------------------------------------------------------ flow */
+overlay("Ready?", "Three drills: flick, reaction and tracking. Press Esc any time to pause.", "Start", () => {
+  S.started = true;
+  emit("game_start", { seed: SEED, flicks: FLICKS, gates: GATES, tracks: TRACKS, ...arenaPayload() });
+  requestLock();
+  startMode("flick");
+});
+
+function startMode(mode) {
+  S.mode = mode; S.i = 0; S.active = true;
+  emit("mode_start", { mode });
+  hud();
+  runItem();
+}
+
+function between(next) {
+  S.item = null; S.active = false;
+  $("msg").textContent = "";
+  overlay("Next: " + NAMES[next], INTRO[next], "Continue", () => { requestLock(); startMode(next); });
+}
+
+function advance() {
+  clearTimers();
+  S.item = null;
+  S.i++;
+  if (S.i < count(S.mode)) { hud(); runItem(); return; }
+  const next = MODES[MODES.indexOf(S.mode) + 1];
+  if (next) between(next); else finish();
+}
+
+function pause() {
+  clearTimers();
+  S.active = false;
+  if (S.item && S.item.visible) emit("target_void", { i: S.i, mode: S.mode });
+  S.item = null;
+  $("msg").textContent = "";
+  overlay("Paused", "Click Resume to carry on where you left off.", "Resume", () => { requestLock(); S.active = true; runItem(); });
+}
+
+function runItem() {
+  if (S.mode === "flick") runFlick();
+  else if (S.mode === "gate") runGate();
+  else runTrack();
+}
+
+function spawn(x, y, r, extra) {
+  const it = S.item;
+  it.x = x; it.y = y; it.r = r; it.visible = true; it.t0 = performance.now();
+  const c = client(x, y), h = client(S.cx, S.cy);
+  emit(extra.track ? "track_start" : "target_spawn",
+       { i: S.i, mode: S.mode, x: c.x, y: c.y, r: r1(r), cx: h.x, cy: h.y });
+}
+
+function runFlick() {
+  const s = SCHED.flick[S.i];
+  S.item = { visible: false };
+  later(s.delay, () => {
+    spawn(s.x * W, s.y * H, s.r * scale(), {});
+    later(FLICK_TIMEOUT, () => { emit("target_miss", { i: S.i, mode: S.mode }); advance(); });
+  });
+}
+
+function runGate() {
+  const s = SCHED.gate[S.i];
+  S.item = { visible: false, waiting: true };
+  $("msg").textContent = "Wait for it…";
+  later(s.delay, () => {
+    $("msg").textContent = "";
+    S.item.waiting = false;
+    const k = scale();
+    spawn(clamp(S.cx + s.dx * k, 30, W - 30), clamp(S.cy + s.dy * k, 30, H - 30), s.r * k, {});
+    later(GATE_TIMEOUT, () => { emit("target_miss", { i: S.i, mode: S.mode }); advance(); });
+  });
+}
+
+function trackPos(s, u) {
+  const x = 0.5 + s.ax[0] * Math.sin(2 * Math.PI * s.fx[0] * u + s.phx[0]) + s.ax[1] * Math.sin(2 * Math.PI * s.fx[1] * u + s.phx[1]);
+  const y = 0.5 + s.ay[0] * Math.sin(2 * Math.PI * s.fy[0] * u + s.phy[0]) + s.ay[1] * Math.sin(2 * Math.PI * s.fy[1] * u + s.phy[1]);
+  return [x * W, y * H];
+}
+
+function runTrack() {
+  const s = SCHED.track[S.i];
+  S.item = { visible: false, track: s, frames: 0, held: 0, on: 0, errs: [] };
+  $("msg").textContent = "Hold the button and follow the target";
+  const [x, y] = trackPos(s, 0);
+  S.item.x = x; S.item.y = y; S.item.r = s.r * scale();
+  later(800, () => {
+    $("msg").textContent = "";
+    spawn(x, y, s.r * scale(), { track: true });
+    later(TRACK_MS, () => {
+      const it = S.item, n = Math.max(1, it.frames);
+      const m = it.errs.reduce((a, b) => a + b, 0) / Math.max(1, it.errs.length);
+      const sd = Math.sqrt(it.errs.reduce((a, b) => a + (b - m) ** 2, 0) / Math.max(1, it.errs.length));
+      emit("track_end", { i: S.i, on: r1(100 * it.on / n) / 100, held: r1(100 * it.held / n) / 100,
+                          err: Math.round(m * 1000) / 1000, err_sd: Math.round(sd * 1000) / 1000, n: it.frames });
+      S.item.visible = false;
+      later(400, advance);
+    });
+  });
+}
+
+function shoot() {
+  const it = S.item;
+  if (!it || S.mode === "track" || S.done) return;
+  if (S.mode === "gate" && it.waiting) {
+    emit("false_start", { i: S.i });
+    $("msg").textContent = "Too early. Wait for it…";
+    clearTimers();
+    runGate();
+    return;
+  }
+  if (!it.visible) return;
+  const d = Math.hypot(S.cx - it.x, S.cy - it.y);
+  if (d <= it.r) {
+    const ms = performance.now() - it.t0;
+    S.hits++; S.times.push(ms);
+    emit("target_hit", { i: S.i, mode: S.mode, ms: Math.round(ms), off: Math.round(1000 * d / it.r) / 1000 });
+    it.visible = false;
+    hud();
+    advance();
+  } else {
+    emit("shot_miss", { i: S.i, mode: S.mode, d: Math.round(d) });
+  }
+}
+
+function finish() {
+  S.done = true; S.active = false; S.mode = null; S.item = null;
+  clearTimers();
+  emit("game_end", { hits: S.hits, targets: FLICKS + GATES, tracks: TRACKS });
+  Flinch.flush();
+  if (document.pointerLockElement) document.exitPointerLock();
+  hud();
+  $("mode").textContent = "Done";
+  overlay("Done! Thanks for playing", "Hits: " + S.hits + "/" + (FLICKS + GATES) + ". You can close this page now.",
+          "Close", () => {});
+  document.body.dataset.done = "1";
+}
+
+/* ------------------------------------------------------------ frame loop */
+function frame() {
+  const it = S.item;
+  if (it && it.track && it.visible) {
+    const u = (performance.now() - it.t0) / 1000;
+    [it.x, it.y] = trackPos(it.track, u);
+    const d = Math.hypot(S.cx - it.x, S.cy - it.y);
+    it.frames++;
+    it.errs.push(d / it.r);
+    if (S.held) { it.held++; if (d <= it.r) it.on++; }
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#252d38"; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = 40; x < W; x += 40) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+  for (let y = 40; y < H; y += 40) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
+  ctx.stroke();
+  const it = S.item;
+  if (it && it.visible) {
+    ctx.fillStyle = TARGET;
+    ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, 2 * Math.PI); ctx.fill();
+  }
+  if (S.started && !S.done) {
+    const x = Math.round(S.cx) + 0.5, y = Math.round(S.cy) + 0.5;
+    ctx.strokeStyle = "#e8f5ec"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y); ctx.lineTo(x - 4, y); ctx.moveTo(x + 4, y); ctx.lineTo(x + 10, y);
+    ctx.moveTo(x, y - 10); ctx.lineTo(x, y - 4); ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 10);
+    ctx.stroke();
+  }
+}
+requestAnimationFrame(frame);
+
+/* ------------------------------------------------------------ demo panel */
+if (DEMO) {
+  $("demo").hidden = false;
+  if (!SK) $("dNote").textContent = "Add sk= (the lab secret key) to the address to show the live score.";
+  else setInterval(poll, 2000);
+}
+async function poll() {
+  if (!Flinch.sid) return;
+  try {
+    const r = await fetch("/v0/sessions/" + encodeURIComponent(Flinch.sid), { headers: { Authorization: "Bearer " + SK } });
+    if (!r.ok) return;
+    const s = await r.json();
+    if (!s.verdict) return;
+    $("dVerdict").textContent = s.verdict === "human" ? "Looks human" : "Flagged: " + s.verdict;
+    $("dRisk").textContent = "Risk " + Math.round(100 * s.risk) + "%";
+    const ul = $("dReasons");
+    ul.replaceChildren(...(s.reasons || []).slice(0, 3).map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+  } catch (_) { /* demo only: keep polling */ }
+}
+</script>
+</body>
+</html>

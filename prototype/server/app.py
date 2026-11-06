@@ -40,7 +40,7 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,31}$")  # env and tier names
 MAX_BODY = 256 * 1024        # bytes per batch (the SDK stays under the 64 KB beacon limit)
 MAX_BATCH = 4000             # events per batch
 MAX_SESSION_EVENTS = 200_000
-POINTER, TOUCH, KEYS = {"mm", "md", "mu"}, {"tm", "td", "tu"}, {"kd", "ku"}
+POINTER, TOUCH, KEYS = {"mm", "md", "mu", "ml"}, {"tm", "td", "tu"}, {"kd", "ku"}   # ml: dx, dy under pointer lock
 OTHER = {"sc", "fo", "bl", "vh", "vv"}
 KEY_CLASSES = {"L", "D", "S", "E", "B", "O"}   # letter, digit, space, enter, backspace, other: never the key itself
 
