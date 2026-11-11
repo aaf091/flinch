@@ -321,10 +321,14 @@
       <p class="sample"><a href="/sample-report.html">See a sample report</a>, from a red-team audit of our own demo game.</p>
 
       <!-- To use a form service later, put its URL in data-endpoint: the page then posts the fields as
-           form data and falls back to email if that fails. Left empty, it opens the visitor's email app. -->
-      <form class="req" id="req" data-endpoint="" action="mailto:aadit@flinchhq.dev?subject=Flinch%20agent%20audit%20request" method="post" enctype="text/plain" novalidate aria-labelledby="req-title">
+           form data and falls back to email if that fails. Left empty, it opens the visitor's email app.
+           No mailto: action on the form itself: Chrome treats that as an insecure form target and marks
+           the whole page "not fully secure". The script opens the email instead. -->
+      <form class="req" id="req" data-endpoint="" novalidate aria-labelledby="req-title">
         <h3 id="req-title">Request your audit</h3>
         <p class="intro">Tell us a little about your game and we'll reply by email.</p>
+        <noscript><p class="intro">This form needs JavaScript. You can also email
+          <a href="mailto:aadit@flinchhq.dev?subject=Flinch%20agent%20audit%20request">aadit@flinchhq.dev</a>.</p></noscript>
         <div class="form-alert" id="req-alert" role="alert" tabindex="-1"></div>
         <div class="grid2">
           <div class="field">

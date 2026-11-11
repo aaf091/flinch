@@ -158,3 +158,10 @@ def test_375_px_wide_without_sideways_scrolling(browser, scheme):
     assert bg == ("rgb(15, 22, 29)" if scheme == "dark" else "rgb(237, 240, 243)")
     assert not errors
     ctx.close()
+
+
+def test_no_insecure_form_targets():
+    """A form whose action is mailto: or http: makes Chrome mark the whole page "not fully secure"."""
+    for page in (REPO / "index.html", REPO / "sample-report.html"):
+        for action in re.findall(r'<form[^>]*\saction="([^"]*)"', page.read_text()):
+            assert action.startswith("https://"), (page.name, action)
