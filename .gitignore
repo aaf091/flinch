@@ -7,3 +7,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 runs/
+
+# Local Moodle source checkout for dev (not our code; our plugin is prototype/lms/local_flinch)
+prototype/lms/moodle/
