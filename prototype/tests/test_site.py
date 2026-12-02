@@ -165,3 +165,43 @@ def test_no_insecure_form_targets():
     for page in (REPO / "index.html", REPO / "sample-report.html"):
         for action in re.findall(r'<form[^>]*\saction="([^"]*)"', page.read_text()):
             assert action.startswith("https://"), (page.name, action)
+
+
+FOUNDER_PHOTO = REPO / "brand" / "aadit-fadia.jpg"
+
+
+def test_founder_photo_is_small_and_carries_no_metadata():
+    """The published photo is a 400 px square under 60 KB with no EXIF, XMP or Photoshop blocks.
+
+    Those blocks can carry the camera, the date and a location, none of which belongs on a public page.
+    """
+    data = FOUNDER_PHOTO.read_bytes()
+    assert data[:2] == b"\xff\xd8" and len(data) < 60_000
+    for marker in (b"Exif\x00", b"http://ns.adobe.com/xap", b"Photoshop 3.0", b"GPS"):
+        assert marker not in data, marker
+
+
+def test_founder_section_has_photo_bio_and_no_em_dashes():
+    html = PAGE.read_text()
+    section = re.search(r'<section class="band" id="founder".*?</section>', html, re.S)
+    assert section, "founder section missing"
+    s = section.group(0)
+    assert 'src="brand/aadit-fadia.jpg"' in s and 'alt="Aadit Fadia, founder of Flinch"' in s
+    assert 'width="200" height="200"' in s                                # reserves space, no layout jump
+    assert "—" not in s
+    assert html.index('id="founder"') < html.index('id="contact"')        # sits just before the closing call to action
+    assert 'href="#founder"' in html
+
+
+@pytest.mark.parametrize("width", [375, 1280])
+def test_founder_photo_loads_and_fits(browser, width):
+    ctx, page, _, errors = open_page(browser, width=width)
+    img = page.locator("#founder img")
+    img.scroll_into_view_if_needed()
+    page.wait_for_function("document.querySelector('#founder img').complete")
+    assert page.evaluate("document.querySelector('#founder img').naturalWidth") == 400
+    box = img.bounding_box()
+    assert box["width"] <= (160 if width == 375 else 200) + 0.5
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert not errors
+    ctx.close()

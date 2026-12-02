@@ -186,6 +186,13 @@
   .form-done pre { white-space: pre-wrap; font: 14px/1.5 var(--mono); background: var(--paper); border-radius: 8px; padding: 12px; margin: 10px 0 0; }
   .privacy { color: var(--muted); font-size: 15px; margin: 14px 0 0; }
 
+  /* Founder: photo beside a short bio; stacks on phones */
+  .founder { display: grid; grid-template-columns: 200px 1fr; gap: 48px; align-items: start; }
+  .founder img { width: 200px; height: 200px; border-radius: 16px; object-fit: cover; display: block; background: var(--stage); }
+  .founder .who { font-size: 19px; margin: 0 0 16px; }
+  .founder ul { margin: 0 0 20px; padding-left: 1.1em; color: var(--muted); font-size: 17px; max-width: 40em; }
+  .founder li + li { margin-top: 8px; }
+
   footer { padding: 0 0 48px; color: var(--muted); font-size: 15px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
   @media (max-width: 900px) {
@@ -204,6 +211,8 @@
     .cta { padding: 32px 24px; }
     form.req { padding: 24px 18px; }
     .grid2 { grid-template-columns: 1fr; }
+    .founder { grid-template-columns: 1fr; gap: 24px; }
+    .founder img { width: 160px; height: 160px; }
     table.tests { font-size: 16px; }
     .legend { display: none; }
   }
@@ -217,6 +226,7 @@
       <a class="hide-sm" href="#how">How it works</a>
       <a class="hide-sm" href="#markets">Markets</a>
       <a href="#audit">Free audit</a>
+      <a class="hide-sm" href="#founder">Founder</a>
       <a href="#contact">Contact</a>
     </nav>
   </header>
@@ -401,6 +411,22 @@
         <div>
           <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are. In production, raw input will be deleted once a session is scored.</p>
           <p>False positives hurt real people, including players who use assistive tools. So Flinch flags for review and never punishes on its own.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="founder" aria-labelledby="founder-title">
+      <div class="founder">
+        <img src="brand/aadit-fadia.jpg" alt="Aadit Fadia, founder of Flinch" width="200" height="200" loading="lazy" decoding="async">
+        <div>
+          <h2 class="sec" id="founder-title">Who's building Flinch</h2>
+          <p class="who"><b>Aadit Fadia</b>, founder. I built the whole Flinch prototype: the SDK, the scoring API, the detector and the attacker zoo we test it against.</p>
+          <ul>
+            <li>At Citi, automated anti-money-laundering and know-your-customer review, cutting manual review by 92.8% across 3 regions on more than 2,000 transactions a day.</li>
+            <li>Hardware security work, including bypassing readout protection on STM32 chips (RDP Level 2).</li>
+            <li>MS in Computer Engineering from NYU Tandon. Hackathon wins at HackNYU and Smart India Hackathon.</li>
+          </ul>
+          <a class="textlink" href="mailto:aadit@flinchhq.dev?subject=Flinch">Email Aadit</a>
         </div>
       </div>
     </section>
