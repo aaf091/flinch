@@ -30,7 +30,9 @@ def test_private_repo_is_not_linked():
 def test_sample_report_is_self_contained_and_linked():
     html = SAMPLE.read_text()
     assert html.startswith("<!doctype html>") and "Flinch Agent Audit" in html
-    assert not re.search(r"""(src|href)\s*=\s*["']?(https?:)?//""", html)
+    # The canonical link names the page's own address for search engines; browsers never fetch it.
+    loads = re.sub(r'<link rel="canonical" href="https://www\.flinchhq\.dev/sample-report\.html">', "", html)
+    assert not re.search(r"""(src|href)\s*=\s*["']?(https?:)?//""", loads)
     assert all(u.strip("'\"").startswith("data:") for u in re.findall(r"url\(([^)]*)\)", html))
     assert 'href="/sample-report.html"' in PAGE.read_text()
     assert "—" not in html
@@ -203,5 +205,116 @@ def test_founder_photo_loads_and_fits(browser, width):
     box = img.bounding_box()
     assert box["width"] <= (160 if width == 375 else 200) + 0.5
     assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert not errors
+    ctx.close()
+
+
+# --- Search and answer-engine metadata (SEO and GEO) ---
+
+import json  # noqa: E402  (kept beside the tests that use it)
+import xml.etree.ElementTree as ET  # noqa: E402
+
+SITE = "https://www.flinchhq.dev/"
+
+
+def _ld(html: str) -> dict:
+    """The page's one JSON-LD block, parsed; fails if it is missing or is not valid JSON."""
+    blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    assert len(blocks) == 1
+    return json.loads(blocks[0])
+
+
+def test_title_and_description_fit_search_snippets():
+    """Google truncates titles past about 60 characters and descriptions past about 160."""
+    html = PAGE.read_text()
+    title = re.search(r"<title>([^<]+)</title>", html).group(1)
+    desc = re.search(r'<meta name="description" content="([^"]+)">', html).group(1)
+    assert 30 <= len(title) <= 60 and "Flinch" in title
+    assert 70 <= len(desc) <= 160
+    assert re.search(r'<meta property="og:description" content="([^"]+)">', html).group(1) == desc
+    assert "—" not in title + desc
+
+
+def test_structured_data_matches_the_visible_faq():
+    """FAQPage answers must be on the page itself, word for word, or search engines treat them as spam."""
+    html = PAGE.read_text()
+    graph = {n["@type"]: n for n in _ld(html)["@graph"]}
+    assert graph["Organization"]["url"] == SITE and graph["Organization"]["founder"]["name"] == "Aadit Fadia"
+    questions = graph["FAQPage"]["mainEntity"]
+    assert len(questions) >= 4
+    for q in questions:
+        assert f"<summary>{q['name']}</summary>" in html
+        assert f"<p>{q['acceptedAnswer']['text']}</p>" in html
+    assert "—" not in json.dumps(graph, ensure_ascii=False)
+
+
+def test_structured_data_claims_nothing_unearned():
+    """No ratings, reviews, prices or customer counts until they are real (honest metrics, honest copy)."""
+    def keys(node):
+        """Every property name anywhere in the graph (answer text may say "review"; a property may not)."""
+        if isinstance(node, dict):
+            for k, v in node.items():
+                yield k
+                yield from keys(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from keys(v)
+
+    found = set(keys(_ld(PAGE.read_text())))
+    assert not found & {"aggregateRating", "review", "offers", "price", "numberOfEmployees"}
+
+
+def test_structured_data_images_exist():
+    for node in _ld(PAGE.read_text())["@graph"]:
+        for url in (node.get("logo"), node.get("founder", {}).get("image")):
+            if url:
+                assert url.startswith(SITE) and (REPO / url.removeprefix(SITE)).is_file(), url
+
+
+def test_sitemap_lists_every_public_page_and_nothing_private():
+    urls = [e.text for e in ET.parse(REPO / "sitemap.xml").getroot().iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")]
+    assert SITE in urls and SITE + "sample-report.html" in urls
+    for url in urls:
+        rel = url.removeprefix(SITE) or "index.html"
+        assert url.startswith(SITE) and (REPO / rel).is_file(), url
+        assert not rel.startswith("prototype"), url                 # the detector is never public
+
+
+def test_robots_allows_crawling_and_points_to_the_sitemap():
+    robots = (REPO / "robots.txt").read_text()
+    assert "User-agent: *" in robots and "Allow: /" in robots
+    assert f"Sitemap: {SITE}sitemap.xml" in robots
+    assert not re.search(r"^Disallow:\s*/\s*$", robots, re.M)      # one stray line would delist the whole site
+
+
+def test_llms_txt_is_plain_and_honest():
+    text = (REPO / "llms.txt").read_text()
+    assert text.startswith("# Flinch") and "aadit@flinchhq.dev" in text
+    assert "—" not in text and "customers" not in text.lower()       # no traction claims we cannot back
+
+
+def test_crawler_files_and_pages_are_published_not_excluded():
+    """_config.yml keeps prototype/ private; it must not swallow the files crawlers need."""
+    config = (REPO / "_config.yml").read_text()
+    for name in ("robots.txt", "sitemap.xml", "llms.txt", "sample-report.html", "index.html"):
+        assert f"- {name}" not in config
+    assert "- prototype/" in config
+
+
+def test_sample_report_has_its_own_title_description_and_canonical():
+    html = SAMPLE.read_text()
+    assert "<title>Sample Flinch Agent Audit report" in html
+    assert '<link rel="canonical" href="https://www.flinchhq.dev/sample-report.html">' in html
+    desc = re.search(r'<meta name="description" content="([^"]+)">', html).group(1)
+    assert 70 <= len(desc) <= 160
+
+
+def test_faq_opens_with_keyboard_and_no_errors(browser):
+    ctx, page, _, errors = open_page(browser)
+    first = page.locator("#faq summary").first
+    first.focus()
+    page.keyboard.press("Enter")
+    assert page.evaluate("document.querySelector('#faq details').open")
+    assert page.evaluate("document.documentElement.scrollWidth") <= 1280
     assert not errors
     ctx.close()

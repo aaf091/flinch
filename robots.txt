@@ -1,0 +1,6 @@
+# Flinch public site. Everything here is meant to be found, by search engines and AI answer engines alike.
+# The prototype is not on this site at all (_config.yml excludes it), so there is nothing to hide with Disallow.
+User-agent: *
+Allow: /
+
+Sitemap: https://www.flinchhq.dev/sitemap.xml

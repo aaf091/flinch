@@ -1,0 +1,21 @@
+# Flinch
+
+> Flinch detects AI agents and bots posing as real people inside apps, starting with online games. Tagline: Humans flinch. Agents don't.
+
+Flinch is an early-stage company based in New York, founded by Aadit Fadia. A small script records how a session moves and reacts (pointer, touch and key timing, never key values or typed text) and returns a score with plain-English reasons. Flinch flags sessions for the studio to review and never bans anyone on its own.
+
+Today Flinch offers free agent audits to game studios while in early access:
+
+- Red-team audit: Flinch points its own scripts, humanized bots and AI agents at a studio's web game, only with written permission and inside an agreed scope, then reports how far each got.
+- Shadow audit: one script tag scores a studio's real sessions for 1 to 2 weeks without changing anything for players.
+
+After games, the same detector is planned for learning platforms (a Moodle plugin) and then smaller banks.
+
+## Pages
+
+- [Home](https://www.flinchhq.dev/): what Flinch does, how it works, early test results, the free audit, FAQ and founder.
+- [Sample audit report](https://www.flinchhq.dev/sample-report.html): a red-team audit of Flinch's own demo game.
+
+## Contact
+
+- Email: aadit@flinchhq.dev

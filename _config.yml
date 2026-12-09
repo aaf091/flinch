@@ -1,5 +1,6 @@
 # GitHub Pages publishes every file in the repo unless told otherwise.
-# The site is index.html, og.png, brand/ and CNAME; keep everything else private.
+# The site is index.html, sample-report.html, og.png, brand/, CNAME and the crawler files
+# (robots.txt, sitemap.xml, llms.txt); keep everything else private.
 exclude:
   - prototype/
   - README.md

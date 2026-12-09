@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Flinch: detect AI agents posing as people</title>
-<meta name="description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<title>Flinch: AI agent and bot detection for online games</title>
+<meta name="description" content="Flinch detects AI agents and bots posing as players in online games from how a session moves and reacts. Free agent audits for studios. No typed text stored.">
+<meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://www.flinchhq.dev/">
 <link rel="icon" type="image/svg+xml" href="brand/flinch-icon.svg">
 <link rel="apple-touch-icon" href="brand/flinch-icon-180.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Flinch">
 <meta property="og:title" content="Flinch: Humans flinch. Agents don't.">
-<meta property="og:description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<meta property="og:description" content="Flinch detects AI agents and bots posing as players in online games from how a session moves and reacts. Free agent audits for studios. No typed text stored.">
+<meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://www.flinchhq.dev/">
 <meta property="og:image" content="https://www.flinchhq.dev/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,8 +22,85 @@
 <meta property="og:image:alt" content="Flinch: a curved human mouse path compared with a script's straight jumps between targets.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Flinch: Humans flinch. Agents don't.">
-<meta name="twitter:description" content="Flinch detects AI agents posing as real people inside apps, starting with online games.">
+<meta name="twitter:description" content="Flinch detects AI agents and bots posing as players in online games from how a session moves and reacts. Free agent audits for studios. No typed text stored.">
 <meta name="twitter:image" content="https://www.flinchhq.dev/og.png">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Organization",
+   "@id": "https://www.flinchhq.dev/#org",
+   "name": "Flinch",
+   "url": "https://www.flinchhq.dev/",
+   "logo": "https://www.flinchhq.dev/brand/flinch-icon-180.png",
+   "email": "aadit@flinchhq.dev",
+   "slogan": "Humans flinch. Agents don't.",
+   "description": "Flinch detects AI agents and bots posing as real people inside apps, starting with online games.",
+   "founder": {
+    "@type": "Person",
+    "name": "Aadit Fadia",
+    "jobTitle": "Founder",
+    "image": "https://www.flinchhq.dev/brand/aadit-fadia.jpg"
+   }
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://www.flinchhq.dev/#site",
+   "name": "Flinch",
+   "url": "https://www.flinchhq.dev/",
+   "publisher": {
+    "@id": "https://www.flinchhq.dev/#org"
+   }
+  },
+  {
+   "@type": "FAQPage",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "What does Flinch do?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Flinch tells an app when a session is being driven by an AI agent or a bot instead of a real person. It starts with online games, where bots farm currency and boost ranks."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How is Flinch different from anti-cheat or a CAPTCHA?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Anti-cheat looks for cheat software on the player's computer, and a CAPTCHA tests visitors once at the door. AI agents now drive a real browser with a normal mouse and keyboard, and many solve CAPTCHAs. Flinch watches behavior inside the app instead: reaction timing, how the pointer moves, and how a session handles a surprise."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What data does Flinch collect?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Pointer, touch and key timing. Never key values, never typed text, and nothing from password fields. The script sets no cookies and turns itself off for Do Not Track and Global Privacy Control. IP addresses are kept only as a salted hash."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does Flinch ban players?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Flinch gives each session a score with plain-English reasons. The studio decides whether to allow, challenge, restrict or review, so no player is ever banned automatically."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How can a studio try Flinch?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Request a free agent audit. A red-team audit points our own bots and AI agents at your web game, with your written permission. A shadow audit uses one script tag to score your real sessions without changing anything for players."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
@@ -192,6 +271,13 @@
   .founder .who { font-size: 19px; margin: 0 0 16px; }
   .founder ul { margin: 0 0 20px; padding-left: 1.1em; color: var(--muted); font-size: 17px; max-width: 40em; }
   .founder li + li { margin-top: 8px; }
+
+  /* FAQ: native details/summary, so it works without JavaScript and stays readable to crawlers */
+  .faq { max-width: 46em; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  .faq summary { cursor: pointer; font: 700 19px/1.35 var(--mono); list-style-position: outside; }
+  .faq summary:focus-visible { outline: 3px solid var(--human); outline-offset: 4px; }
+  .faq details p { color: var(--muted); margin: 12px 0 0; }
 
   footer { padding: 0 0 48px; color: var(--muted); font-size: 15px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 
@@ -412,6 +498,32 @@
           <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are. In production, raw input will be deleted once a session is scored.</p>
           <p>False positives hurt real people, including players who use assistive tools. So Flinch flags for review and never punishes on its own.</p>
         </div>
+      </div>
+    </section>
+
+    <section class="band" id="faq" aria-labelledby="faq-title">
+      <h2 class="sec" id="faq-title">Questions studios ask</h2>
+      <div class="faq">
+        <details>
+          <summary>What does Flinch do?</summary>
+          <p>Flinch tells an app when a session is being driven by an AI agent or a bot instead of a real person. It starts with online games, where bots farm currency and boost ranks.</p>
+        </details>
+        <details>
+          <summary>How is Flinch different from anti-cheat or a CAPTCHA?</summary>
+          <p>Anti-cheat looks for cheat software on the player's computer, and a CAPTCHA tests visitors once at the door. AI agents now drive a real browser with a normal mouse and keyboard, and many solve CAPTCHAs. Flinch watches behavior inside the app instead: reaction timing, how the pointer moves, and how a session handles a surprise.</p>
+        </details>
+        <details>
+          <summary>What data does Flinch collect?</summary>
+          <p>Pointer, touch and key timing. Never key values, never typed text, and nothing from password fields. The script sets no cookies and turns itself off for Do Not Track and Global Privacy Control. IP addresses are kept only as a salted hash.</p>
+        </details>
+        <details>
+          <summary>Does Flinch ban players?</summary>
+          <p>No. Flinch gives each session a score with plain-English reasons. The studio decides whether to allow, challenge, restrict or review, so no player is ever banned automatically.</p>
+        </details>
+        <details>
+          <summary>How can a studio try Flinch?</summary>
+          <p>Request a free agent audit. A red-team audit points our own bots and AI agents at your web game, with your written permission. A shadow audit uses one script tag to score your real sessions without changing anything for players.</p>
+        </details>
       </div>
     </section>
 
