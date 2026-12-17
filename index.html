@@ -101,234 +101,586 @@
  ]
 }
 </script>
+<script>
+  // Mark that JavaScript runs, before first paint. Reveal-on-scroll hides content only under this class,
+  // so visitors without JavaScript always see every section.
+  document.documentElement.classList.add("js");
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+<!-- Three faces, each with one job: Archivo (expanded) for display, Atkinson Hyperlegible Next for reading,
+     JetBrains Mono only for measurements and data. -->
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..800&family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
+  /* ==========================================================================
+     Design tokens. Documented in DESIGN.md and meant to be reused by the
+     prototype dashboard, demo game and quiz. One base (paper), one
+     high-contrast surface (ink), one accent (signal blue, the brand blue).
+     Blue marks the agent and the primary action, nothing else.
+     ========================================================================== */
   :root {
-    --paper: #edf0f3;
-    --surface: #fafbfc;
-    --ink: #14202b;
-    --muted: #4e5b68;
-    --line: #cbd3db;
-    --human: #2f5bea;
-    --agent: #c98a00;
-    --agent-soft: #f2a900;
-    --stage: #f1f4f7;
-    --passed: #9a6700;
-    --cta-muted: #c7d0da;
-    --line-strong: #8794a1;
+    /* Colour roles */
+    --paper: #f2f3f1;            /* dominant base */
+    --ink: #0e1116;              /* text on paper, and the high-contrast surface */
+    --signal: #2f5bea;           /* the one accent: agents and the primary action (4.9:1 on paper) */
+    --on-signal: #ffffff;        /* text on a signal-coloured fill */
+    --muted: #4a525c;            /* secondary text on paper (7.5:1) */
+    --line: rgba(14, 17, 22, .14);          /* hairline rules */
+    --line-strong: rgba(14, 17, 22, .55);   /* input borders, 3:1 against paper */
+    --field: #ffffff;            /* inside form fields only */
     --error: #b3261e;
-    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
-    --text: "Atkinson Hyperlegible", system-ui, sans-serif;
+    /* The same roles on the ink surface */
+    --on-ink: #e9ecef;
+    --on-ink-muted: #9aa3ad;     /* 7.4:1 on ink */
+    --on-ink-line: rgba(233, 236, 239, .16);
+    --signal-on-ink: #8ea6ff;    /* blue lifted for the dark surface (8:1) */
+    /* Data traces: a person in the text colour, an agent in the accent */
+    --trace-human: var(--ink);
+    --trace-agent: var(--signal);
+
+    /* Type: three families, one job each */
+    --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+    /* Fluid type scale, 390 px to 1440 px; display tops out at 6rem */
+    --step--1: clamp(.8125rem, .79rem + .1vw, .875rem);
+    --step-0: clamp(1.0625rem, 1.02rem + .2vw, 1.1875rem);
+    --step-1: clamp(1.1875rem, 1.1rem + .4vw, 1.4375rem);
+    --step-2: clamp(1.4375rem, 1.25rem + .8vw, 1.9375rem);
+    --step-3: clamp(1.875rem, 1.5rem + 1.6vw, 2.875rem);
+    --step-4: clamp(2.375rem, 1.7rem + 2.9vw, 4.25rem);
+    --step-5: clamp(2.5rem, 1.2rem + 4.6vw, 5.25rem);
+
+    /* Spacing: 4 px base */
+    --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px; --space-5: 24px;
+    --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px; --space-10: 128px;
+    --gutter: clamp(20px, 4vw, 48px);
+    --section: clamp(var(--space-8), 9vw, var(--space-10));
+    --radius: 6px;               /* small and consistent: instruments, not pillows */
+
+    /* Motion */
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --dur-press: 120ms;
+    --dur-ui: 150ms;
+    --dur-reveal: 380ms;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --paper: #0f161d;
-      --surface: #17212b;
-      --ink: #e8edf2;
-      --muted: #a6b2be;
-      --line: #2b3946;
-      --human: #7f9cff;
-      --agent: #f2a900;
-      --stage: #1c2733;
-      --passed: #f2a900;
-      --cta-muted: #4e5b68;
-      --line-strong: #5d6d7c;
+      --paper: #0b0d11;
+      --ink: #e9ecef;
+      --signal: #8ea6ff;
+      --on-signal: #0b0d11;      /* the lifted blue needs dark text */
+      --muted: #a3acb6;
+      --line: rgba(233, 236, 239, .14);
+      --line-strong: rgba(233, 236, 239, .5);
+      --field: #12161c;
       --error: #ff8f86;
+      --trace-human: #e9ecef;
     }
   }
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 18px/1.6 var(--text); }
-  a { color: var(--human); text-underline-offset: 3px; }
-  a:focus-visible, button:focus-visible, .stage:focus-visible { outline: 3px solid var(--human); outline-offset: 3px; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
-  header.top { display: flex; justify-content: space-between; align-items: center; padding: 28px 0; }
-  .mark { display: block; line-height: 0; }
-  .mark img { display: block; height: 34px; width: auto; }
-  nav a { color: var(--ink); text-decoration: none; margin-left: 28px; font-size: 17px; }
-  nav a:hover { color: var(--human); }
+  /* ---------- Base ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--space-6); }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 var(--step-0)/1.6 var(--font-body);
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  ::selection { background: var(--signal); color: var(--on-signal); }
+  img, svg { display: block; max-width: 100%; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: .2em; }
+  a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 var(--gutter); }
+  .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-5); }
+  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-  /* Hero */
-  .hero { display: grid; grid-template-columns: 5fr 6fr; gap: 56px; align-items: start; padding: 40px 0 96px; }
-  h1 { font: 800 clamp(44px, 6.4vw, 84px)/1.02 var(--mono); letter-spacing: -2px; margin: 0 0 28px; }
-  .lede { font-size: 21px; color: var(--muted); max-width: 30em; margin: 0 0 32px; }
-  .btn { display: inline-block; font: 700 18px/1 var(--text); padding: 16px 24px; border-radius: 999px; border: 2px solid var(--ink); background: var(--ink); color: var(--surface); text-decoration: none; cursor: pointer; }
+  /* Display type: Archivo, slightly expanded, tight. */
+  h1, h2, h3, .display {
+    font-family: var(--font-display); font-stretch: 112%; font-weight: 700;
+    letter-spacing: -.025em; text-wrap: balance; margin: 0;
+  }
+  h1 { font-size: var(--step-5); line-height: .98; font-weight: 800; letter-spacing: -.035em; }
+  h2 { font-size: var(--step-4); line-height: 1.02; }
+  h3 { font-size: var(--step-1); line-height: 1.2; letter-spacing: -.01em; }
+  p { margin: 0; }
+
+  /* ---------- Buttons and links ---------- */
+  .btn {
+    display: inline-flex; align-items: center; gap: var(--space-2); min-height: 48px;
+    padding: 0 var(--space-5); border: 1.5px solid var(--ink); border-radius: var(--radius);
+    background: var(--ink); color: var(--paper); font: 700 var(--step-0)/1 var(--font-body);
+    text-decoration: none; cursor: pointer;
+    transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-ui) ease-out,
+                color var(--dur-ui) ease-out, border-color var(--dur-ui) ease-out;
+  }
+  .btn.primary { background: var(--signal); border-color: var(--signal); color: var(--on-signal); }
   .btn.ghost { background: transparent; color: var(--ink); }
+  .btn:active:not(:disabled) { transform: translateY(1px) scale(.98); }
   .btn:disabled { opacity: .45; cursor: default; }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
-  .textlink { font-weight: 700; color: var(--ink); }
+  .btn .arrow { width: 16px; height: 16px; transition: transform var(--dur-ui) var(--ease-out); }
+  @media (hover: hover) {
+    .btn:hover:not(:disabled) { background: var(--paper); color: var(--ink); }
+    .btn.primary:hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    .btn.ghost:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+    .btn:hover .arrow { transform: translateX(3px); }
+  }
+  /* Links that grow an underline from the left on hover */
+  .link { position: relative; font-weight: 700; text-decoration: none; color: var(--ink); }
+  .link::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 1.5px; background: currentColor;
+    transform-origin: left; transform: scaleX(.35); transition: transform var(--dur-ui) var(--ease-out);
+  }
+  @media (hover: hover) { .link:hover::after { transform: scaleX(1); } }
+  .link:focus-visible::after { transform: scaleX(1); }
 
-  /* The flinch test */
-  .test { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
-  .test-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
-  .test-head h2 { font: 700 20px/1.2 var(--mono); margin: 0; }
-  .legend { display: flex; gap: 16px; font-size: 15px; color: var(--muted); }
-  .legend i { display: inline-block; width: 22px; height: 0; vertical-align: middle; margin-right: 6px; border-top: 3px solid var(--human); }
-  .legend i.a { border-top: 3px dashed var(--agent); }
-  .stage { position: relative; height: 380px; border-radius: 14px; background: var(--stage); overflow: hidden; touch-action: manipulation; cursor: crosshair; }
+  /* ---------- Header ---------- */
+  header.top { border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; justify-content: space-between; align-items: center; min-height: 72px; gap: var(--space-5); }
+  .mark { display: block; line-height: 0; }
+  .mark img { height: 30px; width: auto; }
+  nav { display: flex; align-items: center; gap: var(--space-6); }
+  nav a { font-size: var(--step--1); font-weight: 700; letter-spacing: .01em; }
+  nav a.nav-cta { padding: var(--space-2) var(--space-4); min-height: 40px; font-size: var(--step--1); }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: var(--space-7) 0 var(--section); row-gap: var(--space-7); align-items: start; }
+  .hero-copy { grid-column: 1 / span 7; padding-top: var(--space-5); }
+  .hero h1 span { display: block; white-space: nowrap; }
+  .hero .lede { font-size: var(--step-1); line-height: 1.5; color: var(--muted); max-width: 31em; margin: var(--space-6) 0 var(--space-7); }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); }
+  .hero-facts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin: var(--space-8) 0 0; padding: var(--space-4) 0 0; border-top: 1px solid var(--line); list-style: none; color: var(--muted); font-size: var(--step--1); }
+
+  /* The readout: one real session from the sample report, drawn on the ink surface. */
+  .readout {
+    grid-column: 8 / -1; margin: 0; background: #0e1116; color: var(--on-ink); border-radius: var(--radius);
+    padding: var(--space-5); box-shadow: 0 1px 0 rgba(14, 17, 22, .04), 0 24px 48px -24px rgba(14, 17, 22, .35);
+  }
+  @media (prefers-color-scheme: dark) { .readout { background: #151a21; box-shadow: inset 0 0 0 1px var(--on-ink-line); } }
+  .ro-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding-bottom: var(--space-3); border-bottom: 1px solid var(--on-ink-line); }
+  .ro-id { font: 700 var(--step--1)/1.3 var(--font-mono); color: var(--on-ink); margin: 0; }
+  .ro-id span { color: var(--on-ink-muted); font-weight: 500; }
+  .ro-src { font-size: var(--step--1); color: var(--on-ink-muted); }
+  .ro-src a { color: var(--on-ink); }
+  .ro-plot { width: 100%; height: auto; margin: var(--space-3) 0 var(--space-2); }
+  .ro-plot .grid-line { stroke: var(--on-ink-line); stroke-width: 1; }
+  .ro-plot .human { fill: none; stroke: var(--on-ink-muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .ro-plot .jump { fill: none; stroke: var(--signal-on-ink); stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .ro-plot .target { fill: none; stroke: var(--on-ink-muted); stroke-width: 1.5; }
+  .ro-plot .click { fill: var(--signal-on-ink); }
+  .ro-plot text { font: 500 11px var(--font-mono); fill: var(--on-ink-muted); }
+  .ro-key { display: flex; gap: var(--space-5); font: 500 var(--step--1)/1.3 var(--font-mono); color: var(--on-ink-muted); margin: 0 0 var(--space-3); }
+  .ro-key i { display: inline-block; width: 18px; vertical-align: middle; margin-right: var(--space-2); border-top: 1.5px solid var(--on-ink-muted); }
+  .ro-key i.a { border-top: 1.5px dashed var(--signal-on-ink); }
+  /* Timing and score rows: a label, a measured track, a value */
+  .ro-rows { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-top: 1px solid var(--on-ink-line); border-bottom: 1px solid var(--on-ink-line); }
+  .ro-row { display: grid; grid-template-columns: 9.5em 1fr 4.5em; white-space: nowrap; align-items: center; gap: var(--space-3); font: 500 var(--step--1)/1.3 var(--font-mono); color: var(--on-ink-muted); }
+  .ro-row b { color: var(--on-ink); font-weight: 700; text-align: right; }
+  .track { position: relative; height: 10px; background: repeating-linear-gradient(90deg, var(--on-ink-line) 0 1px, transparent 1px 10%); border-radius: 1px; }
+  .bar { position: absolute; inset: 2px auto 2px 0; background: var(--on-ink-muted); transform-origin: left; border-radius: 1px; }
+  .bar.agent { background: var(--signal-on-ink); }
+  .bar.band { background: transparent; border: 1.5px solid var(--on-ink-muted); inset: 1px auto 1px 0; }
+  .track .tick { position: absolute; top: -3px; bottom: -3px; width: 1.5px; background: var(--on-ink); }
+  .ro-score { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0 var(--space-2); }
+  .ro-score .v { font: 700 var(--step-3)/1 var(--font-mono); color: var(--signal-on-ink); letter-spacing: -.02em; }
+  .ro-score .l { font-size: var(--step--1); color: var(--on-ink-muted); text-align: right; }
+  .ro-score .l b { display: block; color: var(--on-ink); font-size: var(--step-0); }
+  /* Score scale: 0 to 1 in ten divisions, the review line labelled, the score marked */
+  .scale { padding: 0 0 var(--space-4); }
+  .scale .track { display: block; height: 10px; }
+  .scale .tick.review { background: var(--on-ink-muted); top: -4px; bottom: -4px; }
+  .scale .mark { position: absolute; top: -5px; width: 10px; height: 20px; margin-left: -5px; background: var(--signal-on-ink); border-radius: 1px; }
+  .scale-labels, .axis { position: relative; display: block; height: 1.3em; margin-top: var(--space-2); font: 500 11px/1.3 var(--font-mono); color: var(--on-ink-muted); }
+  .scale-labels span, .axis span { position: absolute; left: 0; white-space: nowrap; }
+  .scale-labels span[style], .axis span[style] { transform: translateX(-50%); }
+  .scale-labels span[style*="100%"], .axis span[style*="100%"] { transform: translateX(-100%); }
+  .ro-axis { margin-top: calc(-1 * var(--space-2)); }
+  .ro-axis .axis { margin-top: 0; }
+  .ro-split { padding-top: var(--space-2); border-top: 1px solid var(--on-ink-line); }
+  /* Reasons: hover or focus one to light its evidence in the plot and rows */
+  .reasons { list-style: none; margin: 0; padding: 0; }
+  .reason {
+    display: grid; grid-template-columns: 1.5em 1fr; gap: var(--space-2); width: 100%; text-align: left;
+    padding: 6px var(--space-2); margin: 0 calc(-1 * var(--space-2)); width: calc(100% + 2 * var(--space-2));
+    background: transparent; border: 0; border-radius: 4px; color: var(--on-ink); font: 400 var(--step--1)/1.45 var(--font-body); cursor: default;
+    transition: background-color var(--dur-ui) ease-out, color var(--dur-ui) ease-out;
+  }
+  .reason .n { font: 700 var(--step--1)/1.45 var(--font-mono); color: var(--signal-on-ink); }
+  .reason[aria-pressed="true"] { background: var(--on-ink); color: #0e1116; }
+  .reason[aria-pressed="true"] .n { color: #2f5bea; }
+  @media (hover: hover) { .reason:hover:not([aria-pressed="true"]) { background: rgba(233, 236, 239, .08); } }
+  .ro-note { margin-top: var(--space-3); font-size: var(--step--1); color: var(--on-ink-muted); }
+  /* Evidence dimming: when a reason is active, everything not tied to it steps back */
+  .ev { transition: opacity var(--dur-ui) ease-out; }
+  .readout[data-ev] .ev { opacity: .25; }
+  .readout[data-ev="clicks"] .ev-clicks,
+  .readout[data-ev="timing"] .ev-timing,
+  .readout[data-ev="idle"] .ev-idle { opacity: 1; }
+
+  /* ---------- Sections ---------- */
+  section.band { padding: var(--section) 0; border-top: 1px solid var(--line); }
+  .head { row-gap: var(--space-5); margin-bottom: var(--space-8); align-items: end; }
+  .head h2 { grid-column: 1 / span 6; }
+  .head .intro { grid-column: 8 / -1; color: var(--muted); font-size: var(--step-1); line-height: 1.5; max-width: 34em; }
+
+  /* The problem: a ledger of three sourced facts, rows not cards */
+  .ledger { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--ink); }
+  .ledger li { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-5); row-gap: var(--space-2); padding: var(--space-5) 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+  .ledger .fig { grid-column: 1 / span 4; font-family: var(--font-display); font-stretch: 112%; font-weight: 700; font-size: var(--step-2); line-height: 1.1; letter-spacing: -.02em; }
+  .ledger .what { grid-column: 5 / span 6; color: var(--muted); }
+  .ledger .src { grid-column: 11 / -1; justify-self: end; font-size: var(--step--1); }
+
+  /* How it works: a four-stop timeline; the numbers carry the order */
+  ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5); counter-reset: s; }
+  ol.steps li { counter-increment: s; position: relative; padding-top: var(--space-7); }
+  ol.steps li::before { content: ""; position: absolute; top: 9px; left: 0; right: calc(-1 * var(--space-5)); height: 1.5px; background: var(--ink); }
+  ol.steps li:last-child::before { right: 0; }
+  ol.steps li::after {
+    content: counter(s); position: absolute; top: 0; left: 0; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--paper); border: 1.5px solid var(--ink); font: 700 11px/17px var(--font-mono); text-align: center;
+  }
+  ol.steps li.alert::after { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+  ol.steps h3 { margin-bottom: var(--space-3); }
+  ol.steps p { color: var(--muted); }
+
+  /* The flinch test: explanation beside the instrument */
+  .try { row-gap: var(--space-7); align-items: start; }
+  .try-copy { grid-column: 1 / span 4; }
+  .try-copy h2 { font-size: var(--step-3); margin-bottom: var(--space-5); }
+  .try-copy p { color: var(--muted); }
+  .try-copy p + p { margin-top: var(--space-4); }
+  .test { grid-column: 6 / -1; border: 1.5px solid var(--ink); border-radius: var(--radius); padding: var(--space-4); background: var(--paper); }
+  .test-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-3); }
+  .test-head h2 { font-size: var(--step-1); letter-spacing: -.01em; }
+  .legend { display: flex; gap: var(--space-4); font: 500 var(--step--1)/1 var(--font-mono); color: var(--muted); }
+  .legend i { display: inline-block; width: 20px; height: 0; vertical-align: middle; margin-right: var(--space-2); border-top: 2px solid var(--trace-human); }
+  .legend i.a { border-top: 2px dashed var(--trace-agent); }
+  .stage {
+    position: relative; height: 380px; border-radius: 4px; overflow: hidden; touch-action: manipulation; cursor: crosshair;
+    background-color: var(--field);
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 10% 10%; background-position: -1px -1px;
+  }
   .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .dot { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: var(--human); box-shadow: 0 0 0 8px rgba(47, 91, 234, .18); display: none; }
-  .prompt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--muted); font-size: 18px; pointer-events: none; }
-  .test-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
-  .status { font-size: 16px; color: var(--muted); margin: 0; }
-  .results { display: none; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 18px; }
-  .results table { width: 100%; border-collapse: collapse; font-size: 16px; }
-  .results th, .results td { text-align: left; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .dot { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 6px var(--field), 0 0 0 7.5px var(--ink); display: none; }
+  .prompt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--space-5); color: var(--muted); pointer-events: none; }
+  .test-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); margin-top: var(--space-4); flex-wrap: wrap; }
+  .status { font-size: var(--step--1); color: var(--muted); margin: 0; }
+  .results { display: none; margin-top: var(--space-5); border-top: 1px solid var(--line); padding-top: var(--space-4); }
+  .results table { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
+  .results th, .results td { text-align: left; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
   .results th { font-weight: 400; color: var(--muted); }
-  .results td.you { color: var(--human); font-weight: 700; }
-  .results td.bot { color: var(--agent); font-weight: 700; }
-  .verdict { margin: 14px 0 0; font-size: 17px; }
-  .fine { font-size: 14px; color: var(--muted); margin: 10px 0 0; }
+  .results td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .results td.you { color: var(--ink); }
+  .results td.bot { color: var(--signal); }
+  .verdict { margin: var(--space-4) 0 0; }
+  .fine { font-size: var(--step--1); color: var(--muted); margin: var(--space-2) 0 0; }
 
-  /* Sections */
-  section.band { padding: 88px 0; border-top: 1px solid var(--line); }
-  h2.sec { font: 800 clamp(30px, 3.6vw, 44px)/1.12 var(--mono); letter-spacing: -1px; margin: 0 0 20px; max-width: 22ch; }
-  .prose { max-width: 38em; color: var(--muted); font-size: 19px; margin: 0 0 40px; }
-  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 0; padding: 0; list-style: none; }
-  .facts li { border-left: 3px solid var(--ink); padding-left: 18px; }
-  .facts b { display: block; font: 700 22px/1.25 var(--mono); margin-bottom: 8px; }
-  .facts span { color: var(--muted); font-size: 17px; }
-  .facts a { font-size: 15px; }
+  /* Early results: a forensic table with status marks */
+  .table-scroll { overflow-x: auto; }
+  table.tests { width: 100%; border-collapse: collapse; border-top: 1.5px solid var(--ink); }
+  table.tests th, table.tests td { text-align: left; padding: var(--space-4) var(--space-4) var(--space-4) 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+  table.tests th { font-weight: 400; font-size: var(--step--1); color: var(--muted); }
+  table.tests td:first-child { font-weight: 700; }
+  .mark-s { display: inline-block; white-space: nowrap; font: 700 var(--step--1)/1 var(--font-mono); padding: 6px 10px; border-radius: 3px; border: 1.5px solid var(--ink); }
+  .caught .mark-s { background: var(--ink); color: var(--paper); }
+  .passed .mark-s { border-color: var(--signal); color: var(--signal); }
+  .note { color: var(--muted); font-size: var(--step--1); margin-top: var(--space-5); max-width: 46em; }
 
-  ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
-  ol.steps li { counter-increment: s; padding: 0 24px 0 0; position: relative; }
-  ol.steps li::before { content: counter(s); display: block; font: 800 44px/1 var(--mono); color: var(--human); margin-bottom: 14px; }
-  ol.steps li + li { padding-left: 24px; border-left: 1px solid var(--line); }
-  ol.steps h3 { font: 700 20px/1.3 var(--mono); margin: 0 0 8px; }
-  ol.steps p { margin: 0; color: var(--muted); font-size: 17px; }
-
-  table.tests { width: 100%; border-collapse: collapse; font-size: 18px; }
-  table.tests th, table.tests td { text-align: left; padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  table.tests th { font-weight: 400; color: var(--muted); font-size: 16px; }
-  .caught { color: var(--human); font-weight: 700; }
-  .passed { color: var(--passed); font-weight: 700; }
-  .note { color: var(--muted); font-size: 16px; margin-top: 18px; max-width: 40em; }
-
-  .road { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
-  .road div { padding: 24px 24px 24px 0; }
-  .road div + div { padding-left: 24px; border-left: 1px solid var(--line); }
-  .road .when { font: 700 16px/1 var(--mono); color: var(--muted); margin: 0 0 12px; }
-  .road .now .when { color: var(--human); }
-  .road h3 { font: 700 22px/1.25 var(--mono); margin: 0 0 8px; }
-  .road p { margin: 0; color: var(--muted); font-size: 17px; }
-
-  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
-  .split p { color: var(--muted); font-size: 18px; margin: 0 0 14px; }
-  .split h3 { font: 700 22px/1.25 var(--mono); margin: 0 0 12px; }
-
-  .cta { background: var(--ink); color: var(--surface); border-radius: 24px; padding: 56px; margin: 88px 0; }
-  .cta h2 { font: 800 clamp(28px, 3.4vw, 42px)/1.15 var(--mono); margin: 0 0 16px; letter-spacing: -1px; max-width: 24ch; }
-  .cta p { color: var(--cta-muted); max-width: 36em; margin: 0 0 28px; font-size: 19px; }
-  .cta .btn { background: var(--surface); color: var(--ink); border-color: var(--surface); }
-  .cta .btn.ghost { background: transparent; color: var(--surface); }
-  .cta a:focus-visible { outline-color: var(--surface); }
-
-  /* Free agent audit */
-  .offers { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 0 0 20px; }
-  .offer { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: flex; flex-direction: column; }
-  .offer .tag { font: 700 14px/1 var(--mono); color: var(--human); letter-spacing: .5px; text-transform: uppercase; margin: 0 0 12px; }
-  .offer h3 { font: 700 24px/1.2 var(--mono); margin: 0 0 16px; }
-  .offer ul { list-style: none; margin: 0 0 24px; padding: 0; }
-  .offer li { position: relative; padding: 10px 0 10px 26px; border-top: 1px solid var(--line); color: var(--muted); font-size: 17px; }
-  .offer li::before { content: ""; position: absolute; left: 0; top: 21px; width: 14px; height: 3px; border-radius: 2px; background: var(--human); }
+  /* Free agent audit: two offers as ruled columns, then the request form */
+  .offers { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 var(--space-5); border-top: 1.5px solid var(--ink); }
+  .offer { display: flex; flex-direction: column; padding: var(--space-6) var(--space-6) var(--space-6) 0; min-width: 0; }
+  .offer + .offer { padding: var(--space-6) 0 var(--space-6) var(--space-6); border-left: 1px solid var(--line); }
+  .offer h3 { font-size: var(--step-2); margin: 0 0 var(--space-5); }
+  .offer ul { list-style: none; margin: 0 0 var(--space-6); padding: 0; }
+  .offer li { padding: var(--space-3) 0; border-top: 1px solid var(--line); color: var(--muted); }
   .offer li b { color: var(--ink); }
   .offer .btn { margin-top: auto; align-self: flex-start; }
-  .sample { margin: 0 0 48px; color: var(--muted); font-size: 17px; }
-  form.req { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 32px; max-width: 780px; }
-  form.req h3 { font: 700 22px/1.25 var(--mono); margin: 0 0 6px; }
-  form.req .intro { color: var(--muted); margin: 0 0 24px; font-size: 17px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
-  .field { margin: 0 0 20px; min-width: 0; }
-  .field.full { grid-column: 1 / -1; }
-  .field > label, fieldset legend { display: block; font-weight: 700; margin: 0 0 6px; padding: 0; }
+  .sample { margin: 0 0 var(--space-8); color: var(--muted); }
+  form.req { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-5); padding-top: var(--space-6); border-top: 1.5px solid var(--ink); }
+  .req-side { grid-column: 1 / span 4; }
+  .req-main { grid-column: 6 / -1; }
+  form.req h3 { font-size: var(--step-2); margin: 0 0 var(--space-3); }
+  form.req .intro { color: var(--muted); margin: 0 0 var(--space-5); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-5); }
+  .field { margin: 0 0 var(--space-5); min-width: 0; }
+  .field > label, fieldset legend { display: block; font-weight: 700; margin: 0 0 var(--space-2); padding: 0; }
   .opt { font-weight: 400; color: var(--muted); }
-  form.req input, form.req select, form.req textarea { width: 100%; font: inherit; font-size: 17px; color: var(--ink); background: var(--paper); border: 1.5px solid var(--line-strong); border-radius: 10px; padding: 12px 14px; }
+  form.req input, form.req select, form.req textarea {
+    width: 100%; font: inherit; color: var(--ink); background: var(--field); border: 1.5px solid var(--line-strong);
+    border-radius: 4px; padding: var(--space-3) var(--space-3); min-height: 48px; caret-color: var(--signal);
+    transition: border-color var(--dur-ui) ease-out;
+  }
   form.req textarea { min-height: 120px; resize: vertical; }
-  form.req input:focus-visible, form.req select:focus-visible, form.req textarea:focus-visible { outline: 3px solid var(--human); outline-offset: 2px; border-color: var(--human); }
+  @media (hover: hover) { form.req input:hover, form.req select:hover, form.req textarea:hover { border-color: var(--ink); } }
+  form.req input:focus-visible, form.req select:focus-visible, form.req textarea:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; border-color: var(--signal); }
   form.req [aria-invalid="true"] { border-color: var(--error); }
-  .err { color: var(--error); font-size: 15px; margin: 6px 0 0; }
+  .err { color: var(--error); font-size: var(--step--1); margin: var(--space-2) 0 0; }
   .err:empty { display: none; }
-  fieldset { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
-  .choices { display: flex; flex-wrap: wrap; gap: 10px; }
-  .choice { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 10px 16px; cursor: pointer; }
-  form.req .choice input { width: auto; margin: 0; accent-color: var(--human); }
-  .choice:has(input:checked) { border-color: var(--human); color: var(--human); font-weight: 700; }
-  .choice:has(input:focus-visible) { outline: 3px solid var(--human); outline-offset: 2px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 var(--space-5); min-width: 0; }
+  .choices { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .choice {
+    display: flex; align-items: center; gap: var(--space-2); min-height: 44px; border: 1.5px solid var(--line-strong); border-radius: 4px;
+    padding: 0 var(--space-4); cursor: pointer; transition: border-color var(--dur-ui) ease-out, background-color var(--dur-ui) ease-out, color var(--dur-ui) ease-out;
+  }
+  form.req .choice input { width: auto; min-height: 0; margin: 0; accent-color: var(--ink); }
+  .choice:has(input:checked) { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 700; }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
   fieldset[aria-invalid="true"] .choice { border-color: var(--error); }
   .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-  .form-alert { border: 1.5px solid var(--error); color: var(--error); border-radius: 10px; padding: 12px 14px; margin: 0 0 20px; }
+  .form-alert { border: 1.5px solid var(--error); color: var(--error); border-radius: 4px; padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-5); }
   .form-alert:empty, .form-done:empty { display: none; }
-  .form-done { border: 1.5px solid var(--human); border-radius: 10px; padding: 14px 16px; margin: 20px 0 0; }
-  .form-done pre { white-space: pre-wrap; font: 14px/1.5 var(--mono); background: var(--paper); border-radius: 8px; padding: 12px; margin: 10px 0 0; }
-  .privacy { color: var(--muted); font-size: 15px; margin: 14px 0 0; }
+  .form-done { border: 1.5px solid var(--ink); border-radius: 4px; padding: var(--space-4); margin: var(--space-5) 0 0; }
+  .form-done pre { white-space: pre-wrap; font: var(--step--1)/1.5 var(--font-mono); background: var(--field); border-radius: 4px; padding: var(--space-3); margin: var(--space-3) 0 0; }
+  .privacy { color: var(--muted); font-size: var(--step--1); margin: var(--space-4) 0 0; }
 
-  /* Founder: photo beside a short bio; stacks on phones */
-  .founder { display: grid; grid-template-columns: 200px 1fr; gap: 48px; align-items: start; }
-  .founder img { width: 200px; height: 200px; border-radius: 16px; object-fit: cover; display: block; background: var(--stage); }
-  .founder .who { font-size: 19px; margin: 0 0 16px; }
-  .founder ul { margin: 0 0 20px; padding-left: 1.1em; color: var(--muted); font-size: 17px; max-width: 40em; }
-  .founder li + li { margin-top: 8px; }
+  /* Markets: one line, three stops in order */
+  .road { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+  .road li { position: relative; padding-top: var(--space-7); }
+  .road li::before { content: ""; position: absolute; top: 9px; left: 0; right: calc(-1 * var(--space-5)); height: 1.5px; background: var(--line-strong); }
+  .road li:last-child::before { right: 0; }
+  .road li::after { content: ""; position: absolute; top: 2px; left: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--ink); }
+  .road li.now::before { background: var(--ink); }
+  .road li.now::after { background: var(--ink); border-color: var(--ink); }
+  .road h3 { font-size: var(--step-2); margin: 0 0 var(--space-3); min-height: 2.4em; }   /* two lines held, so the three paragraphs start level */
+  .road p { color: var(--muted); }
+
+  /* Trust: the principle as a large statement beside the detail */
+  .trust { row-gap: var(--space-6); }
+  .trust h2 { grid-column: 1 / span 6; font-size: var(--step-4); }
+  .trust .body { grid-column: 8 / -1; font-size: var(--step-1); line-height: 1.5; color: var(--muted); }
+  .trust .body p + p { margin-top: var(--space-4); }
 
   /* FAQ: native details/summary, so it works without JavaScript and stays readable to crawlers */
-  .faq { max-width: 46em; }
-  .faq details { border-bottom: 1px solid var(--line); padding: 18px 0; }
-  .faq summary { cursor: pointer; font: 700 19px/1.35 var(--mono); list-style-position: outside; }
-  .faq summary:focus-visible { outline: 3px solid var(--human); outline-offset: 4px; }
-  .faq details p { color: var(--muted); margin: 12px 0 0; }
+  .faq { grid-column: 5 / -1; border-top: 1.5px solid var(--ink); }
+  .faq-wrap { row-gap: var(--space-6); }
+  .faq-wrap h2 { grid-column: 1 / span 4; font-size: var(--step-3); }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary {
+    position: relative; display: block; cursor: pointer; list-style: none; padding: var(--space-5) var(--space-7) var(--space-5) 0;
+    font: 700 var(--step-1)/1.3 var(--font-display); font-stretch: 105%; letter-spacing: -.01em;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  /* A drawn plus that turns into a minus: two bars at the right edge; the vertical one rotates flat when open */
+  .faq summary::before, .faq summary::after {
+    content: ""; position: absolute; right: 2px; top: 50%; width: 14px; height: 2px; margin-top: -1px;
+    background: currentColor; transition: transform var(--dur-ui) var(--ease-out);
+  }
+  .faq summary::after { transform: rotate(90deg); }
+  .faq details[open] summary::after { transform: rotate(0deg); }
+  .faq details p { color: var(--muted); padding: 0 0 var(--space-5); max-width: 40em; }
 
-  footer { padding: 0 0 48px; color: var(--muted); font-size: 15px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  /* Founder: photo beside a short bio; stacks on phones */
+  .founder { display: grid; grid-template-columns: 200px 1fr; gap: var(--space-7); align-items: start; }
+  .founder img { width: 200px; height: 200px; border-radius: var(--radius); object-fit: cover; background: var(--line); filter: grayscale(1) contrast(1.05); }
+  .founder h2 { font-size: var(--step-3); margin-bottom: var(--space-4); }
+  .founder .who { font-size: var(--step-1); line-height: 1.5; margin: 0 0 var(--space-4); max-width: 34em; }
+  .founder ul { margin: 0 0 var(--space-5); padding: 0; list-style: none; color: var(--muted); max-width: 44em; border-top: 1px solid var(--line); }
+  .founder li { padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
 
-  @media (max-width: 900px) {
-    .hero { grid-template-columns: 1fr; gap: 40px; padding-bottom: 72px; }
-    .facts, .split, .offers { grid-template-columns: 1fr; gap: 28px; }
-    ol.steps, .road { grid-template-columns: 1fr 1fr; row-gap: 32px; }
-    ol.steps li:nth-child(3), .road div:nth-child(3) { padding-left: 0; border-left: 0; }
+  /* Closing band: the ink surface at full width */
+  .cta { background: #0e1116; color: var(--on-ink); padding: var(--section) 0; }
+  @media (prefers-color-scheme: dark) { .cta { background: #151a21; } }
+  .cta .grid { row-gap: var(--space-6); align-items: end; }
+  .cta h2 { grid-column: 1 / span 7; font-size: var(--step-4); }
+  .cta .side { grid-column: 8 / -1; }
+  .cta p { color: var(--on-ink-muted); margin: 0 0 var(--space-6); }
+  .cta .btn { background: var(--on-ink); border-color: var(--on-ink); color: #0e1116; }
+  .cta .btn.primary { background: var(--signal-on-ink); border-color: var(--signal-on-ink); color: #0e1116; }
+  .cta .btn.ghost { background: transparent; color: var(--on-ink); border-color: var(--on-ink-muted); }
+  @media (hover: hover) {
+    .cta .btn:hover { background: transparent; color: var(--on-ink); border-color: var(--on-ink); }
+    .cta .btn.ghost:hover { background: var(--on-ink); color: #0e1116; }
+  }
+  .cta a:focus-visible { outline-color: var(--signal-on-ink); }
+
+  footer { border-top: 1px solid var(--line); }
+  footer .wrap { padding-top: var(--space-6); padding-bottom: var(--space-7); color: var(--muted); font-size: var(--step--1); display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 1080px) {
+    .hero-copy, .readout { grid-column: 1 / -1; }
+    .readout { max-width: 640px; }
+    .try-copy, .test { grid-column: 1 / -1; }
+    .head h2, .head .intro, .trust h2, .trust .body, .faq-wrap h2, .faq, .cta h2, .cta .side, .req-side, .req-main { grid-column: 1 / -1; }
+  }
+  @media (max-width: 860px) {
+    ol.steps { grid-template-columns: 1fr 1fr; row-gap: var(--space-7); }
+    ol.steps li:nth-child(2)::before { right: 0; }
+    .road { grid-template-columns: 1fr; gap: var(--space-6); }
+    .road li::before { display: none; }
+    .road h3 { min-height: 0; }
+    .offers { grid-template-columns: 1fr; }
+    .offer, .offer + .offer { padding: var(--space-6) 0; border-left: 0; }
+    .offer + .offer { border-top: 1px solid var(--line); }
+    .ledger .fig { grid-column: 1 / -1; }
+    .ledger .what { grid-column: 1 / span 9; }
+    .ledger .src { grid-column: 10 / -1; }
   }
   @media (max-width: 560px) {
-    body { font-size: 17px; }
-    nav a { margin-left: 16px; font-size: 16px; }
+    nav { gap: var(--space-4); }
     nav a.hide-sm { display: none; }
+    .hero { padding-top: var(--space-6); row-gap: var(--space-6); }
+    .hero .lede { margin: var(--space-4) 0 var(--space-5); font-size: var(--step-0); }
+    .hero-facts { display: none; }            /* repeated in the FAQ; on phones the readout earns this space */
+    .readout { padding: var(--space-4); }
+    .ro-row { grid-template-columns: 9.2em 1fr 4.2em; font-size: 12px; }
+    .ro-src { display: none; }
+    ol.steps { grid-template-columns: 1fr; }
+    ol.steps li::before { display: none; }
     .stage { height: 300px; }
-    ol.steps, .road { grid-template-columns: 1fr; }
-    ol.steps li + li, .road div + div { padding-left: 0; border-left: 0; }
-    .cta { padding: 32px 24px; }
-    form.req { padding: 24px 18px; }
+    .test-head { flex-wrap: wrap; }
     .grid2 { grid-template-columns: 1fr; }
-    .founder { grid-template-columns: 1fr; gap: 24px; }
+    .ledger .what, .ledger .src { grid-column: 1 / -1; justify-self: start; }
+    .founder { grid-template-columns: 1fr; gap: var(--space-5); }
     .founder img { width: 160px; height: 160px; }
-    table.tests { font-size: 16px; }
-    .legend { display: none; }
+    /* The results table becomes one block per attacker, so nothing scrolls sideways */
+    table.tests, table.tests tbody, table.tests tr, table.tests td { display: block; }
+    table.tests tr:first-child { display: none; }
+    table.tests tr { padding: var(--space-4) 0; border-bottom: 1px solid var(--line); }
+    table.tests td { padding: 0 0 var(--space-2); border: 0; }
+    table.tests td:last-child { color: var(--muted); padding-bottom: 0; }
   }
+
+  /* ---------- Motion ----------
+     One authored load sequence for the first viewport, then quiet reveals as sections arrive.
+     Only transform, opacity and stroke-dashoffset animate. Everything is visible by default:
+     the hidden starting states apply only when JavaScript runs AND the visitor allows motion. */
+  @media (prefers-reduced-motion: no-preference) {
+    .js [data-load] { animation: rise var(--dur-reveal) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms + 40ms); }
+    .js .readout[data-load] { animation-duration: 520ms; }
+    .js .ro-plot .human { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1200ms var(--ease-out) 520ms forwards; }
+    .js .ro-plot .jump, .js .ro-plot .click { animation: appear 1ms linear both; animation-delay: calc(700ms + var(--k, 0) * 120ms); }
+    .js .bar { animation: grow 700ms var(--ease-out) both; animation-delay: 900ms; }
+    .js .ro-score .v { animation: appear-soft 300ms ease-out both; animation-delay: 1250ms; }
+    .js [data-reveal] { opacity: 0; transform: translateY(12px); transition: opacity var(--dur-reveal) var(--ease-out), transform var(--dur-reveal) var(--ease-out); }
+    .js [data-reveal].in { opacity: 1; transform: none; }
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes appear-soft { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes grow { from { transform: scaleX(0); } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
+<header class="top">
+  <div class="wrap" data-load style="--i:0">
     <a class="mark" href="/" aria-label="Flinch home"><picture><source srcset="brand/flinch-wordmark-white.svg" media="(prefers-color-scheme: dark)"><img src="brand/flinch-wordmark.svg" alt="flinch" width="85" height="34"></picture></a>
     <nav aria-label="Main">
-      <a class="hide-sm" href="#how">How it works</a>
-      <a class="hide-sm" href="#markets">Markets</a>
-      <a href="#audit">Free audit</a>
-      <a class="hide-sm" href="#founder">Founder</a>
-      <a href="#contact">Contact</a>
+      <a class="link hide-sm" href="#how">How it works</a>
+      <a class="link hide-sm" href="#markets">Markets</a>
+      <a class="link hide-sm" href="#founder">Founder</a>
+      <a class="link" href="#contact">Contact</a>
+      <a class="btn nav-cta" href="#audit">Free audit</a>
     </nav>
-  </header>
+  </div>
+</header>
 
-  <main>
-    <div class="hero">
-      <div>
-        <h1>Humans flinch. Agents don't.</h1>
-        <p class="lede">Flinch detects AI agents posing as real people inside apps, starting with online games. It reads how a session moves and reacts, and when something seems off, it adds a surprise that only a person handles naturally.</p>
-        <div class="actions">
-          <a class="btn" href="#audit">Get a free agent audit</a>
-          <a class="textlink" href="#how">See how it works</a>
+<main>
+  <div class="wrap">
+    <div class="hero grid">
+      <div class="hero-copy">
+        <h1 data-load style="--i:1"><span>Humans flinch.</span> <span>Agents don't.</span></h1>
+        <p class="lede" data-load style="--i:2">Flinch detects AI agents posing as real people inside apps, starting with online games. It reads how a session moves and reacts, and when something seems off, it adds a surprise that only a person handles naturally.</p>
+        <div class="actions" data-load style="--i:3">
+          <a class="btn primary" href="#audit">Get a free agent audit <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h11M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.75"/></svg></a>
+          <a class="link" href="/sample-report.html">See the sample report</a>
         </div>
+        <ul class="hero-facts" data-load style="--i:4">
+          <li>A score with reasons, never a ban</li>
+          <li>No typed text or key values stored</li>
+          <li>One script tag, no cookies</li>
+        </ul>
       </div>
 
-      <div class="test" id="test" aria-labelledby="test-title">
+      <!-- One real session from the published sample report, redrawn as a readout. -->
+      <figure class="readout" id="readout" data-load style="--i:3" aria-labelledby="ro-cap">
+        <div class="ro-head">
+          <p class="ro-id">Session 6bc47213 <span>agent</span></p>
+          <p class="ro-src">From the <a href="/sample-report.html">sample report</a></p>
+        </div>
+        <svg class="ro-plot" viewBox="0 0 400 200" role="img" aria-labelledby="ro-plot-t">
+          <title id="ro-plot-t">Pointer replay. The agent's clicks land on each target with no movement before them, jumping in straight lines. A person's path to the same targets curves and corrects.</title>
+          <g aria-hidden="true">
+            <!-- Ten-division measuring grid -->
+            <path class="grid-line" d="M0 .5H400M0 40H400M0 80H400M0 120H400M0 160H400M0 199.5H400M.5 0V200M40 0V200M80 0V200M120 0V200M160 0V200M200 0V200M240 0V200M280 0V200M320 0V200M360 0V200M399.5 0V200"/>
+            <path class="human ev" pathLength="1" d="M24 186C18 130 30 80 52 58C60 50 72 46 68 56C64 64 58 62 60 54C92 70 120 120 150 142C164 152 182 160 178 150C174 142 168 146 170 148C176 110 206 70 232 60C246 54 262 56 256 64C250 70 248 62 250 62C290 74 318 120 324 154C328 172 340 176 334 170C328 164 330 168 330 166C290 196 190 196 130 180C116 176 102 172 108 176C112 180 112 178 110 176C140 120 220 60 280 40C296 34 312 30 306 38C300 46 300 40 300 38"/>
+            <g class="ev ev-clicks">
+              <path class="jump" style="--k:0" d="M24 186L60 54"/><path class="jump" style="--k:1" d="M60 54L170 148"/><path class="jump" style="--k:2" d="M170 148L250 62"/><path class="jump" style="--k:3" d="M250 62L330 166"/><path class="jump" style="--k:4" d="M330 166L110 176"/><path class="jump" style="--k:5" d="M110 176L300 38"/>
+            </g>
+            <g class="ev">
+              <circle class="target" cx="60" cy="54" r="11"/><circle class="target" cx="170" cy="148" r="11"/><circle class="target" cx="250" cy="62" r="11"/><circle class="target" cx="330" cy="166" r="11"/><circle class="target" cx="110" cy="176" r="11"/><circle class="target" cx="300" cy="38" r="11"/>
+            </g>
+            <g class="ev ev-clicks">
+              <rect class="click" style="--k:0" x="57" y="51" width="6" height="6"/><rect class="click" style="--k:1" x="167" y="145" width="6" height="6"/><rect class="click" style="--k:2" x="247" y="59" width="6" height="6"/><rect class="click" style="--k:3" x="327" y="163" width="6" height="6"/><rect class="click" style="--k:4" x="107" y="173" width="6" height="6"/><rect class="click" style="--k:5" x="297" y="35" width="6" height="6"/>
+            </g>
+          </g>
+        </svg>
+        <p class="ro-key" aria-hidden="true"><span><i></i>a person</span><span><i class="a"></i>this agent</span></p>
+        <div class="ro-rows">
+          <div class="ro-row ev ev-timing"><span>Agent reaction</span><span class="track" aria-hidden="true"><span class="bar agent" style="width:89%"></span></span><b>2674 ms</b></div>
+          <div class="ro-row ev ev-timing"><span>Typical person</span><span class="track" aria-hidden="true"><span class="bar band" style="left:5%;width:8%"></span></span><b>150+ ms</b></div>
+          <div class="ro-row ro-axis" aria-hidden="true"><span></span><span class="axis"><span>0</span><span style="left:33.3%">1 s</span><span style="left:66.6%">2 s</span><span style="left:100%">3 s</span></span><span></span></div>
+          <div class="ro-row ev ev-idle ro-split"><span>Time idle</span><span class="track" aria-hidden="true"><span class="bar agent" style="width:100%"></span></span><b>100%</b></div>
+        </div>
+        <div class="ro-score">
+          <span class="v num">0.99</span>
+          <span class="l"><b>Flagged for review</b>at or above 0.50</span>
+        </div>
+        <div class="scale" aria-hidden="true">
+          <span class="track"><span class="tick review" style="left:50%"></span><span class="mark" style="left:99%"></span></span>
+          <span class="scale-labels"><span>0</span><span style="left:50%">0.50 review line</span><span style="left:100%">1</span></span>
+        </div>
+        <ol class="reasons" aria-label="Reasons for the score">
+          <li><button class="reason" type="button" data-ev="clicks" aria-pressed="false"><span class="n">1</span><span>21 clicks (100%) landed with no pointer movement before them</span></button></li>
+          <li><button class="reason" type="button" data-ev="timing" aria-pressed="false"><span class="n">2</span><span>Reacted slowly to new targets (2674 ms on average), like a screenshot-then-act loop</span></button></li>
+          <li><button class="reason" type="button" data-ev="idle" aria-pressed="false"><span class="n">3</span><span>Spent 100% of the session idle, in long pauses</span></button></li>
+        </ol>
+        <figcaption class="ro-note" id="ro-cap">A simulated AI agent in our demo game, scored by Flinch. The person's path is drawn for comparison.</figcaption>
+      </figure>
+    </div>
+  </div>
+
+  <section class="band" aria-labelledby="problem">
+    <div class="wrap">
+      <div class="head grid" data-reveal>
+        <h2 id="problem">AI agents now use software the way people do</h2>
+        <p class="intro">They read the screen and drive a normal mouse and keyboard, so anywhere a platform pays for a real person doing something, an agent can fake it. Anti-cheat looks for cheat software on the machine, and web bot tools only verify agents that announce themselves. An agent driving an untouched app slips past both.</p>
+      </div>
+      <ul class="ledger" data-reveal>
+        <li><b class="fig">$8.5B a year</b><span class="what">Activision's estimate of the game cheat economy, from cheat subscriptions to account boosting and trading.</span><a class="src link" href="https://www.techspot.com/news/113930-activision-global-video-game-cheat-market-could-worth.html">Source</a></li>
+        <li><b class="fig">Coursework, automated</b><span class="what">In February 2026 an agent called Einstein completed Canvas coursework for students until it was shut down.</span><a class="src link" href="https://www.insidehighered.com/news/tech-innovation/artificial-intelligence/2026/02/26/agentic-ai-can-complete-whole-courses-now">Source</a></li>
+        <li><b class="fig">Banks are blocking them</b><span class="what">In October 2026 JPMorgan and Schwab said they block outside agents logging in as customers.</span><a class="src link" href="https://www.americanbanker.com/news/schwab-blocks-unauthorized-ai-agents-points-clients-to-charley">Source</a></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="band" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="head grid" data-reveal>
+        <h2 id="how-title">How Flinch works</h2>
+        <p class="intro">A risk score, not a ban hammer. Studios see what we found and decide what to do, so no player is ever banned automatically.</p>
+      </div>
+      <ol class="steps" data-reveal>
+        <li><h3>Capture</h3><p>A light SDK records input timing and motion inside the app. Never key values, never what people type.</p></li>
+        <li><h3>Score</h3><p>Each session is scored as human, script or agent in real time, while it's still running.</p></li>
+        <li class="alert"><h3>Challenge</h3><p>When risk is high, a surprise moment appears that people react to and agents fumble.</p></li>
+        <li><h3>Decide</h3><p>The studio gets a score with reasons: allow, challenge, restrict or send to review.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="try-title">
+    <div class="wrap grid try">
+      <div class="try-copy" data-reveal>
+        <h2 id="try-title">Feel the difference yourself</h2>
+        <p>Click five dots as they appear. Flinch measures three of the signals it uses on real sessions: how fast you react, how much that varies, and how far your hand strays from a straight line.</p>
+        <p>Then you'll see how a script would have covered the same dots.</p>
+      </div>
+      <div class="test" id="test" aria-labelledby="test-title" data-reveal>
         <div class="test-head">
           <h2 id="test-title">Try the flinch test</h2>
           <div class="legend" aria-hidden="true"><span><i></i>You</span><span><i class="a"></i>A script</span></div>
@@ -336,7 +688,7 @@
         <div class="stage" id="stage" tabindex="0" aria-describedby="status">
           <canvas id="cv"></canvas>
           <div class="dot" id="dot"></div>
-          <div class="prompt" id="prompt">Press Start, then click each blue dot as soon as it appears.</div>
+          <div class="prompt" id="prompt">Press Start, then click each dot as soon as it appears.</div>
         </div>
         <div class="test-foot">
           <p class="status" id="status" aria-live="polite">Five rounds. Keyboard users can press Space when the dot appears.</p>
@@ -354,47 +706,35 @@
         </div>
       </div>
     </div>
+  </section>
 
-    <section class="band" aria-labelledby="problem">
-      <h2 class="sec" id="problem">AI agents now use software the way people do</h2>
-      <p class="prose">They read the screen and drive a normal mouse and keyboard, so anywhere a platform pays for a real person doing something, an agent can fake it. Anti-cheat looks for cheat software on the machine, and web bot tools only verify agents that announce themselves. An agent driving an untouched app slips past both.</p>
-      <ul class="facts">
-        <li><b>$8.5B a year</b><span>Activision's estimate of the game cheat economy, from cheat subscriptions to account boosting and trading.</span><br><a href="https://www.techspot.com/news/113930-activision-global-video-game-cheat-market-could-worth.html">Source</a></li>
-        <li><b>Coursework, automated</b><span>In February 2026 an agent called Einstein completed Canvas coursework for students until it was shut down.</span><br><a href="https://www.insidehighered.com/news/tech-innovation/artificial-intelligence/2026/02/26/agentic-ai-can-complete-whole-courses-now">Source</a></li>
-        <li><b>Banks are blocking them</b><span>In October 2026 JPMorgan and Schwab said they block outside agents logging in as customers.</span><br><a href="https://www.americanbanker.com/news/schwab-blocks-unauthorized-ai-agents-points-clients-to-charley">Source</a></li>
-      </ul>
-    </section>
-
-    <section class="band" id="how" aria-labelledby="how-title">
-      <h2 class="sec" id="how-title">How Flinch works</h2>
-      <p class="prose">A risk score, not a ban hammer. Studios see what we found and decide what to do, so no player is ever banned automatically.</p>
-      <ol class="steps">
-        <li><h3>Capture</h3><p>A light SDK records input timing and motion inside the app. Never key values, never what people type.</p></li>
-        <li><h3>Score</h3><p>Each session is scored as human, script or agent in real time, while it's still running.</p></li>
-        <li><h3>Challenge</h3><p>When risk is high, a surprise moment appears that people react to and agents fumble.</p></li>
-        <li><h3>Decide</h3><p>The studio gets a score with reasons: allow, challenge, restrict or send to review.</p></li>
-      </ol>
-    </section>
-
-    <section class="band" aria-labelledby="tests-title">
-      <h2 class="sec" id="tests-title">What our first tests show</h2>
-      <p class="prose">We attack our own detector with a zoo of bots and AI agents. Simple rules already catch the lazy ones. The careful ones are the reason Flinch exists.</p>
-      <table class="tests">
-        <tr><th scope="col">Attacker</th><th scope="col">Result</th><th scope="col">What gave it away</th></tr>
-        <tr><td>Naive script</td><td class="caught">Caught</td><td>Teleporting clicks and superhuman reactions</td></tr>
-        <tr><td>AI agent, jumping pointer</td><td class="caught">Caught</td><td>No movement before clicks; failed the live challenge</td></tr>
-        <tr><td>Humanized script</td><td class="passed">Passed as human</td><td>Curved paths and random delays fool simple rules</td></tr>
-        <tr><td>AI agent, smooth pointer</td><td class="passed">Passed as human</td><td>The evasive agent is the real target</td></tr>
-      </table>
+  <section class="band" aria-labelledby="tests-title">
+    <div class="wrap">
+      <div class="head grid" data-reveal>
+        <h2 id="tests-title">What our first tests show</h2>
+        <p class="intro">We attack our own detector with a zoo of bots and AI agents. Simple rules already catch the lazy ones. The careful ones are the reason Flinch exists.</p>
+      </div>
+      <div class="table-scroll" data-reveal>
+        <table class="tests">
+          <tr><th scope="col">Attacker</th><th scope="col">Result</th><th scope="col">What gave it away</th></tr>
+          <tr><td>Naive script</td><td class="caught"><span class="mark-s">Caught</span></td><td>Teleporting clicks and superhuman reactions</td></tr>
+          <tr><td>AI agent, jumping pointer</td><td class="caught"><span class="mark-s">Caught</span></td><td>No movement before clicks; failed the live challenge</td></tr>
+          <tr><td>Humanized script</td><td class="passed"><span class="mark-s">Passed as human</span></td><td>Curved paths and random delays fool simple rules</td></tr>
+          <tr><td>AI agent, smooth pointer</td><td class="passed"><span class="mark-s">Passed as human</span></td><td>The evasive agent is the real target</td></tr>
+        </table>
+      </div>
       <p class="note">An early prototype test using rules only, before any trained model. Next we train on human sessions and report the catch rate at a false-positive rate studios accept. <a href="mailto:aadit@flinchhq.dev?subject=Flinch%20code%20access%20request">Request code access</a> at aadit@flinchhq.dev.</p>
-    </section>
+    </div>
+  </section>
 
-    <section class="band" id="audit" aria-labelledby="audit-title">
-      <h2 class="sec" id="audit-title">Get a free agent audit</h2>
-      <p class="prose">Find out how far bots and AI agents get in your game today, and what Flinch would have caught. Two ways to do it, both free while we're in early access.</p>
-      <div class="offers">
+  <section class="band" id="audit" aria-labelledby="audit-title">
+    <div class="wrap">
+      <div class="head grid" data-reveal>
+        <h2 id="audit-title">Get a free agent audit</h2>
+        <p class="intro">Find out how far bots and AI agents get in your game today, and what Flinch would have caught. Two ways to do it, both free while we're in early access.</p>
+      </div>
+      <div class="offers" data-reveal>
         <article class="offer" aria-labelledby="rt-title">
-          <p class="tag">No install</p>
           <h3 id="rt-title">Red-team audit</h3>
           <ul>
             <li><b>Nothing to install.</b> We point our attacker zoo, from simple scripts to AI agents, at your web game.</li>
@@ -404,7 +744,6 @@
           <button class="btn" type="button" data-pick="red_team">Request a red-team audit</button>
         </article>
         <article class="offer" aria-labelledby="sh-title">
-          <p class="tag">One script tag</p>
           <h3 id="sh-title">Shadow audit</h3>
           <ul>
             <li><b>One script tag.</b> Paste it into your game's pages. It's about 3 KB and uses no cookies.</li>
@@ -414,95 +753,104 @@
           <button class="btn" type="button" data-pick="shadow">Request a shadow audit</button>
         </article>
       </div>
-      <p class="sample"><a href="/sample-report.html">See a sample report</a>, from a red-team audit of our own demo game.</p>
+      <p class="sample"><a class="link" href="/sample-report.html">See a sample report</a>, from a red-team audit of our own demo game.</p>
 
       <!-- To use a form service later, put its URL in data-endpoint: the page then posts the fields as
            form data and falls back to email if that fails. Left empty, it opens the visitor's email app.
            No mailto: action on the form itself: Chrome treats that as an insecure form target and marks
            the whole page "not fully secure". The script opens the email instead. -->
-      <form class="req" id="req" data-endpoint="" novalidate aria-labelledby="req-title">
-        <h3 id="req-title">Request your audit</h3>
-        <p class="intro">Tell us a little about your game and we'll reply by email.</p>
-        <noscript><p class="intro">This form needs JavaScript. You can also email
-          <a href="mailto:aadit@flinchhq.dev?subject=Flinch%20agent%20audit%20request">aadit@flinchhq.dev</a>.</p></noscript>
-        <div class="form-alert" id="req-alert" role="alert" tabindex="-1"></div>
-        <div class="grid2">
-          <div class="field">
-            <label for="f-name">Name</label>
-            <input id="f-name" name="name" autocomplete="name" required aria-describedby="f-name-err">
-            <p class="err" id="f-name-err"></p>
-          </div>
-          <div class="field">
-            <label for="f-email">Work email</label>
-            <input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="f-email-err">
-            <p class="err" id="f-email-err"></p>
-          </div>
-          <div class="field">
-            <label for="f-studio">Studio</label>
-            <input id="f-studio" name="studio" autocomplete="organization" required aria-describedby="f-studio-err">
-            <p class="err" id="f-studio-err"></p>
-          </div>
-          <div class="field">
-            <label for="f-url">Game URL</label>
-            <input id="f-url" name="game_url" type="url" inputmode="url" placeholder="https://play.yourgame.com" required aria-describedby="f-url-err">
-            <p class="err" id="f-url-err"></p>
-          </div>
+      <form class="req" id="req" data-endpoint="" novalidate aria-labelledby="req-title" data-reveal>
+        <div class="req-side">
+          <h3 id="req-title">Request your audit</h3>
+          <p class="intro">Tell us a little about your game and we'll reply by email.</p>
+          <noscript><p class="intro">This form needs JavaScript. You can also email
+            <a href="mailto:aadit@flinchhq.dev?subject=Flinch%20agent%20audit%20request">aadit@flinchhq.dev</a>.</p></noscript>
         </div>
-        <fieldset id="f-type" aria-describedby="f-type-err">
-          <legend>Audit type</legend>
-          <div class="choices">
-            <label class="choice"><input type="radio" name="audit_type" value="red_team" required> Red-team audit</label>
-            <label class="choice"><input type="radio" name="audit_type" value="shadow"> Shadow audit</label>
-            <label class="choice"><input type="radio" name="audit_type" value="not_sure"> Not sure yet</label>
+        <div class="req-main">
+          <div class="form-alert" id="req-alert" role="alert" tabindex="-1"></div>
+          <div class="grid2">
+            <div class="field">
+              <label for="f-name">Name</label>
+              <input id="f-name" name="name" autocomplete="name" required aria-describedby="f-name-err">
+              <p class="err" id="f-name-err"></p>
+            </div>
+            <div class="field">
+              <label for="f-email">Work email</label>
+              <input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required aria-describedby="f-email-err">
+              <p class="err" id="f-email-err"></p>
+            </div>
+            <div class="field">
+              <label for="f-studio">Studio</label>
+              <input id="f-studio" name="studio" autocomplete="organization" required aria-describedby="f-studio-err">
+              <p class="err" id="f-studio-err"></p>
+            </div>
+            <div class="field">
+              <label for="f-url">Game URL</label>
+              <input id="f-url" name="game_url" type="url" inputmode="url" placeholder="https://play.yourgame.com" required aria-describedby="f-url-err">
+              <p class="err" id="f-url-err"></p>
+            </div>
           </div>
-          <p class="err" id="f-type-err"></p>
-        </fieldset>
-        <div class="field">
-          <label for="f-players">Rough monthly players <span class="opt">(optional)</span></label>
-          <select id="f-players" name="monthly_players">
-            <option value="">Choose a range</option>
-            <option>Not launched yet</option>
-            <option>Under 1,000</option>
-            <option>1,000 to 10,000</option>
-            <option>10,000 to 100,000</option>
-            <option>100,000 to 1 million</option>
-            <option>Over 1 million</option>
-          </select>
+          <fieldset id="f-type" aria-describedby="f-type-err">
+            <legend>Audit type</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="audit_type" value="red_team" required> Red-team audit</label>
+              <label class="choice"><input type="radio" name="audit_type" value="shadow"> Shadow audit</label>
+              <label class="choice"><input type="radio" name="audit_type" value="not_sure"> Not sure yet</label>
+            </div>
+            <p class="err" id="f-type-err"></p>
+          </fieldset>
+          <div class="field">
+            <label for="f-players">Rough monthly players <span class="opt">(optional)</span></label>
+            <select id="f-players" name="monthly_players">
+              <option value="">Choose a range</option>
+              <option>Not launched yet</option>
+              <option>Under 1,000</option>
+              <option>1,000 to 10,000</option>
+              <option>10,000 to 100,000</option>
+              <option>100,000 to 1 million</option>
+              <option>Over 1 million</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f-notes">Anything else <span class="opt">(optional)</span></label>
+            <textarea id="f-notes" name="notes" maxlength="2000" placeholder="What kind of bots or agents worry you, which pages matter most, timing."></textarea>
+          </div>
+          <div class="hp" aria-hidden="true"><label for="f-website">Leave this empty</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
+          <button class="btn primary" type="submit">Send request</button>
+          <p class="privacy">We use these details only to reply about your audit. This site has no tracking or analytics.</p>
+          <div class="form-done" id="req-done" role="status" tabindex="-1"></div>
         </div>
-        <div class="field">
-          <label for="f-notes">Anything else <span class="opt">(optional)</span></label>
-          <textarea id="f-notes" name="notes" maxlength="2000" placeholder="What kind of bots or agents worry you, which pages matter most, timing."></textarea>
-        </div>
-        <div class="hp" aria-hidden="true"><label for="f-website">Leave this empty</label><input id="f-website" name="website" tabindex="-1" autocomplete="off"></div>
-        <button class="btn" type="submit">Send request</button>
-        <p class="privacy">We use these details only to reply about your audit. This site has no tracking or analytics.</p>
-        <div class="form-done" id="req-done" role="status" tabindex="-1"></div>
       </form>
-    </section>
+    </div>
+  </section>
 
-    <section class="band" id="markets" aria-labelledby="markets-title">
-      <h2 class="sec" id="markets-title">One detection core, three markets in order</h2>
-      <div class="road">
-        <div class="now"><p class="when">Now</p><h3>Online games</h3><p>Agents farm currency and boost ranks. Studios feel the cost, and the data is the richest. We start with browser games, where our SDK runs today, then add Unity.</p></div>
-        <div><p class="when">Next</p><h3>Learning platforms</h3><p>Agents complete coursework using students' own logins. We start with a Moodle plugin.</p></div>
-        <div><p class="when">Later</p><h3>Smaller banks</h3><p>Agent logins, plus a check that the customer actually authorized them.</p></div>
+  <section class="band" id="markets" aria-labelledby="markets-title">
+    <div class="wrap">
+      <div class="head grid" data-reveal>
+        <h2 id="markets-title">One detection core, three markets in order</h2>
+        <p class="intro">The same signals work wherever a platform pays for a real person: a player, a student, a customer.</p>
       </div>
-    </section>
+      <ol class="road" data-reveal>
+        <li class="now"><h3>Online games, now</h3><p>Agents farm currency and boost ranks. Studios feel the cost, and the data is the richest. We start with browser games, where our SDK runs today, then add Unity.</p></li>
+        <li><h3>Learning platforms, next</h3><p>Agents complete coursework using students' own logins. We start with a Moodle plugin.</p></li>
+        <li><h3>Banks and fintech, later</h3><p>Agent logins at smaller banks, plus a check that the customer actually authorized them.</p></li>
+      </ol>
+    </div>
+  </section>
 
-    <section class="band" aria-labelledby="trust-title">
-      <div class="split">
-        <div>
-          <h2 class="sec" id="trust-title">We classify sessions, not people</h2>
-        </div>
-        <div>
-          <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are. In production, raw input will be deleted once a session is scored.</p>
-          <p>False positives hurt real people, including players who use assistive tools. So Flinch flags for review and never punishes on its own.</p>
-        </div>
+  <section class="band" aria-labelledby="trust-title">
+    <div class="wrap grid trust" data-reveal>
+      <h2 id="trust-title">We classify sessions, not people</h2>
+      <div class="body">
+        <p>Flinch asks one question about a session: is a person or an agent driving it? It builds no profile of who you are. In production, raw input will be deleted once a session is scored.</p>
+        <p>False positives hurt real people, including players who use assistive tools. So Flinch flags for review and never punishes on its own.</p>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="band" id="faq" aria-labelledby="faq-title">
-      <h2 class="sec" id="faq-title">Questions studios ask</h2>
+  <section class="band" id="faq" aria-labelledby="faq-title">
+    <div class="wrap grid faq-wrap" data-reveal>
+      <h2 id="faq-title">Questions studios ask</h2>
       <div class="faq">
         <details>
           <summary>What does Flinch do?</summary>
@@ -525,39 +873,47 @@
           <p>Request a free agent audit. A red-team audit points our own bots and AI agents at your web game, with your written permission. A shadow audit uses one script tag to score your real sessions without changing anything for players.</p>
         </details>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="band" id="founder" aria-labelledby="founder-title">
-      <div class="founder">
+  <section class="band" id="founder" aria-labelledby="founder-title">
+    <div class="wrap">
+      <div class="founder" data-reveal>
         <img src="brand/aadit-fadia.jpg" alt="Aadit Fadia, founder of Flinch" width="200" height="200" loading="lazy" decoding="async">
         <div>
-          <h2 class="sec" id="founder-title">Who's building Flinch</h2>
+          <h2 id="founder-title">Who's building Flinch</h2>
           <p class="who"><b>Aadit Fadia</b>, founder. I built the whole Flinch prototype: the SDK, the scoring API, the detector and the attacker zoo we test it against.</p>
           <ul>
             <li>At Citi, automated anti-money-laundering and know-your-customer review, cutting manual review by 92.8% across 3 regions on more than 2,000 transactions a day.</li>
             <li>Hardware security work, including bypassing readout protection on STM32 chips (RDP Level 2).</li>
             <li>MS in Computer Engineering from NYU Tandon. Hackathon wins at HackNYU and Smart India Hackathon.</li>
           </ul>
-          <a class="textlink" href="mailto:aadit@flinchhq.dev?subject=Flinch">Email Aadit</a>
+          <a class="link" href="mailto:aadit@flinchhq.dev?subject=Flinch">Email Aadit</a>
         </div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="cta" id="contact" aria-labelledby="contact-title">
+  <section class="cta" id="contact" aria-labelledby="contact-title">
+    <div class="wrap grid" data-reveal>
       <h2 id="contact-title">Running an online game with a bot problem?</h2>
-      <p>Try Flinch in shadow mode: we score your sessions without blocking anything, then show you how much of your traffic looks like hidden agents. I'm also looking for a co-founder with game live-ops or trust-and-safety experience.</p>
-      <div class="actions">
-        <a class="btn" href="#audit">Request a free audit</a>
-        <a class="btn ghost" href="mailto:aadit@flinchhq.dev?subject=Flinch">Email Aadit</a>
+      <div class="side">
+        <p>Try Flinch in shadow mode: we score your sessions without blocking anything, then show you how much of your traffic looks like hidden agents. I'm also looking for a co-founder with game live-ops or trust-and-safety experience.</p>
+        <div class="actions">
+          <a class="btn primary" href="#audit">Request a free audit</a>
+          <a class="btn ghost" href="mailto:aadit@flinchhq.dev?subject=Flinch">Email Aadit</a>
+        </div>
       </div>
-    </section>
-  </main>
+    </div>
+  </section>
+</main>
 
-  <footer>
+<footer>
+  <div class="wrap">
     <span>© 2026 Flinch</span>
     <span>Built by Aadit Fadia, NYU ’26</span>
-  </footer>
-</div>
+  </div>
+</footer>
 
 <script>
 (() => {
@@ -572,8 +928,8 @@
   const results = document.getElementById("results");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const css = getComputedStyle(document.documentElement);
-  const HUMAN = css.getPropertyValue("--human").trim();
-  const AGENT = css.getPropertyValue("--agent-soft").trim();
+  const HUMAN = css.getPropertyValue("--trace-human").trim();
+  const AGENT = css.getPropertyValue("--trace-agent").trim();
 
   let W = 0, H = 0, trail = [], running = false, round = 0;
   let target = null, spawnAt = 0, pathPts = [], rts = [], ratios = [], timer = null;
@@ -819,6 +1175,40 @@
     } finally {
       btn.disabled = false;
     }
+  });
+})();
+// Readout: hovering, focusing or tapping a reason lights its evidence in the plot and the timing rows.
+(() => {
+  const ro = document.getElementById("readout");
+  if (!ro) return;
+  const buttons = [...ro.querySelectorAll(".reason")];
+  let pinned = null;                                   // a tapped reason stays lit until tapped again
+  const show = (ev) => {
+    if (ev) ro.dataset.ev = ev; else delete ro.dataset.ev;
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.ev === ev)));
+  };
+  buttons.forEach((b) => {
+    b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") show(b.dataset.ev); });
+    b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") show(pinned); });
+    b.addEventListener("focus", () => show(b.dataset.ev));
+    b.addEventListener("blur", () => show(pinned));
+    b.addEventListener("click", () => { pinned = pinned === b.dataset.ev ? null : b.dataset.ev; show(pinned); });
+  });
+})();
+
+// Reveal sections as they scroll into view. CSS hides [data-reveal] only when JavaScript runs and the
+// visitor allows motion; without IntersectionObserver everything is simply shown.
+(() => {
+  const items = document.querySelectorAll("[data-reveal]");
+  if (!("IntersectionObserver" in window)) { items.forEach((el) => el.classList.add("in")); return; }
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+  items.forEach((el) => io.observe(el));
+  // An anchor jump (nav link, offer button) reveals its target at once, so nothing is blank on arrival.
+  addEventListener("hashchange", () => {
+    const t = location.hash && document.querySelector(location.hash);
+    if (t) t.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("in"));
   });
 })();
 </script>
