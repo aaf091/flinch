@@ -4,7 +4,7 @@ Flinch is a pre-seed startup that detects AI agents posing as real people inside
 
 ## Repo layout
 
-The repo root is the public website, served by GitHub Pages at https://www.flinchhq.dev (`index.html`, `sample-report.html`, `og.png`, `brand/`, `CNAME`, and `robots.txt`, `sitemap.xml`, `llms.txt` for search and AI crawlers). `_config.yml` keeps everything else off the site, including `prototype/` and this file. Keep it that way: the detector code must never be publicly served.
+The repo root is the public website, served by GitHub Pages at https://www.flinchhq.dev (`index.html`, `sample-report.html`, `og.png`, `brand/`, `CNAME`, and `robots.txt`, `sitemap.xml`, `llms.txt` for search and AI crawlers). `_config.yml` keeps everything else off the site, including `prototype/` and this file. Keep it that way: the detector code must never be publicly served. The site's design system (tokens, type, motion rules) is in `DESIGN.md`, and product truth for design work is in `PRODUCT.md`; both are private working files, as is `.impeccable/`. Reuse the `:root` tokens in `index.html` when restyling the prototype UIs.
 
 The working prototype lives in `prototype/`. Run all commands from there.
 

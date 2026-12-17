@@ -153,11 +153,11 @@ def test_375_px_wide_without_sideways_scrolling(browser, scheme):
     ctx, page, _, errors = open_page(browser, width=375, scheme=scheme)
     assert page.evaluate("document.documentElement.scrollWidth") <= 375
     offers = page.evaluate("[...document.querySelectorAll('.offer')].map(e => e.getBoundingClientRect().width)")
-    assert all(w <= 375 - 2 * 24 + 1 for w in offers)               # stacked, inside the page gutters
+    assert all(w <= 375 - 2 * 20 + 1 for w in offers)               # stacked, inside the 20 px phone gutters
     logo = page.evaluate("document.querySelector('.mark img').currentSrc")
     assert logo.endswith("flinch-wordmark-white.svg" if scheme == "dark" else "flinch-wordmark.svg")
     bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-    assert bg == ("rgb(15, 22, 29)" if scheme == "dark" else "rgb(237, 240, 243)")
+    assert bg == ("rgb(11, 13, 17)" if scheme == "dark" else "rgb(242, 243, 241)")   # --paper, see DESIGN.md
     assert not errors
     ctx.close()
 
@@ -318,3 +318,184 @@ def test_faq_opens_with_keyboard_and_no_errors(browser):
     assert page.evaluate("document.documentElement.scrollWidth") <= 1280
     assert not errors
     ctx.close()
+
+
+# --- Redesign guardrails: design tokens, contrast, motion, honesty of the readout ---
+# The page's visual system is documented in DESIGN.md (repo root, never published). These tests keep the
+# promises that document makes: tokens other UIs can reuse, readable contrast, motion that never hides
+# content from people who turn it off, and a hero readout that only shows what the sample report says.
+
+def _root_tokens(html: str, dark: bool = False) -> dict[str, str]:
+    """The custom properties set in the light :root block, or in the dark-mode :root block."""
+    blocks = re.findall(r":root\s*\{(.*?)\}", html, re.S)
+    block = blocks[1] if dark else blocks[0]                       # first :root is light, second is dark mode
+    return dict(re.findall(r"(--[\w-]+):\s*([^;]+);", block))
+
+
+def _contrast(fg: str, bg: str) -> float:
+    """WCAG 2 contrast ratio between two #rrggbb colours."""
+    def lum(hex_colour: str) -> float:
+        channels = [int(hex_colour.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+    hi, lo = sorted((lum(fg), lum(bg)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_design_tokens_exist_for_reuse():
+    """The dashboard, demo game and quiz will copy these names, so they must not quietly disappear."""
+    tokens = _root_tokens(PAGE.read_text())
+    for name in ("--paper", "--ink", "--signal", "--muted", "--font-display", "--font-body", "--font-mono",
+                 "--ease-out", "--dur-press", "--dur-ui", "--dur-reveal", "--space-1", "--space-10",
+                 "--step--1", "--step-5"):
+        assert name in tokens, name
+    assert tokens["--ease-out"] == "cubic-bezier(0.16, 1, 0.3, 1)"
+
+
+@pytest.mark.parametrize("dark", [False, True])
+def test_text_colours_meet_aa_contrast(dark):
+    """Body text, secondary text and the accent all reach 4.5:1 on the base, in light and dark mode."""
+    html = PAGE.read_text()
+    light = _root_tokens(html)
+    tokens = {**light, **_root_tokens(html, dark=True)} if dark else light
+    for fg in ("--ink", "--muted", "--signal"):
+        assert _contrast(tokens[fg], tokens["--paper"]) >= 4.5, (fg, dark)
+    # The ink surface (readout panel and closing band) keeps its own text colours.
+    for fg in ("--on-ink", "--on-ink-muted", "--signal-on-ink"):
+        assert _contrast(light[fg], "#0e1116") >= 4.5, fg
+        assert _contrast(light[fg], "#151a21") >= 4.5, fg          # the panel colour in dark mode
+
+
+def _keyframes(html: str) -> dict[str, str]:
+    """Each @keyframes block's name and body, matched by counting braces."""
+    found = {}
+    for m in re.finditer(r"@keyframes\s+([\w-]+)\s*\{", html):
+        depth, i = 1, m.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(html[i], 0)
+            i += 1
+        found[m.group(1)] = html[m.end():i - 1]
+    return found
+
+
+def test_animations_move_only_cheap_properties():
+    """Keyframes may change transform, opacity or an SVG stroke offset, never layout properties."""
+    frames = _keyframes(PAGE.read_text())
+    assert frames, "the page should have its load and draw-on keyframes"
+    for name, body in frames.items():
+        props = set(re.findall(r"([\w-]+)\s*:", body))
+        assert props <= {"transform", "opacity", "stroke-dashoffset"}, (name, props)
+
+
+def test_motion_is_switched_off_for_reduced_motion():
+    """Every hidden starting state sits inside a no-preference block, so reduced motion never hides content."""
+    html = PAGE.read_text()
+    assert "@media (prefers-reduced-motion: no-preference)" in html
+    style = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+    outside = re.sub(r"@media \(prefers-reduced-motion: no-preference\)\s*\{.*?\n  \}\n", "", style, flags=re.S)
+    assert "[data-reveal] { opacity: 0" not in outside and "animation:" not in outside.replace("animation: none", "")
+
+
+def _ctx_page(browser, **ctx_args):
+    """A page with fonts blocked (tests stay offline) and page errors collected."""
+    ctx = browser.new_context(**ctx_args)
+    ctx.route(re.compile(r"https://fonts\.(googleapis|gstatic)\.com/.*"), lambda r: r.abort())
+    page = ctx.new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    return ctx, page, errors
+
+
+def test_reduced_motion_shows_everything_without_animating(browser):
+    ctx, page, errors = _ctx_page(browser, viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+    page.goto(PAGE.as_uri())
+    hidden = page.evaluate("[...document.querySelectorAll('[data-reveal], [data-load]')]"
+                           ".filter(e => getComputedStyle(e).opacity !== '1').length")
+    assert hidden == 0
+    assert page.evaluate("document.getAnimations().length") == 0
+    assert not errors
+    ctx.close()
+
+
+def test_without_javascript_every_section_is_visible(browser):
+    ctx, page, _ = _ctx_page(browser, viewport={"width": 1280, "height": 900}, java_script_enabled=False)
+    page.goto(PAGE.as_uri())
+    hidden = page.evaluate("[...document.querySelectorAll('[data-reveal], [data-load]')]"
+                           ".filter(e => getComputedStyle(e).opacity !== '1').length")
+    assert hidden == 0
+    ctx.close()
+
+
+def test_sections_reveal_as_they_scroll_in_and_on_anchor_jumps(browser):
+    ctx, page, errors = _ctx_page(browser, viewport={"width": 1280, "height": 900}, reduced_motion="no-preference")
+    page.goto(PAGE.as_uri())
+    faq = page.locator("#faq [data-reveal]")
+    assert "in" not in (faq.get_attribute("class") or "")           # far down the page: not yet revealed
+    page.locator("#faq").scroll_into_view_if_needed()
+    page.wait_for_function("document.querySelector('#faq [data-reveal]').classList.contains('in')")
+    page.evaluate("location.hash = '#founder'")                   # a nav link jump reveals its target at once
+    page.wait_for_function("document.querySelector('#founder [data-reveal]').classList.contains('in')")
+    assert not errors
+    ctx.close()
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_no_sideways_scrolling_from_phone_to_desktop(browser, width, scheme):
+    ctx, page, errors = _ctx_page(browser, viewport={"width": width, "height": 900}, color_scheme=scheme)
+    page.goto(PAGE.as_uri())
+    assert page.evaluate("document.documentElement.scrollWidth") <= width
+    assert not errors
+    ctx.close()
+
+
+BANNED_COPY = ("unleash", "elevate", "revolutioniz", "seamless", "cutting-edge", "next-gen", "game-chang",
+               "supercharge", "empower", "leverage", "robust", "world-class", "trusted by")
+
+
+def test_visible_copy_has_no_em_dashes_or_buzzwords(browser):
+    ctx, page, _ = _ctx_page(browser, viewport={"width": 1280, "height": 900})
+    page.goto(PAGE.as_uri())
+    text = page.inner_text("body")
+    assert "—" not in text
+    for word in BANNED_COPY:
+        assert word not in text.lower(), word
+    ctx.close()
+
+
+def test_readout_only_shows_what_the_sample_report_says():
+    """The hero readout is a real session: its id, score and every reason appear in the published report."""
+    html, report = PAGE.read_text(), SAMPLE.read_text()
+    readout = re.search(r'<figure class="readout".*?</figure>', html, re.S).group(0)
+    assert "6bc47213fb0849b7" in report and "Session 6bc47213" in readout
+    assert "Agent · score 0.99" in report and ">0.99<" in readout
+    reasons = re.findall(r'<button class="reason"[^>]*><span class="n">\d</span><span>([^<]+)</span>', readout)
+    assert len(reasons) == 3
+    for reason in reasons:
+        assert reason in report, reason
+    assert 'href="/sample-report.html"' in readout and "<title id=" in readout
+
+
+def test_readout_reasons_light_their_evidence(browser):
+    ctx, page, errors = _ctx_page(browser, viewport={"width": 1280, "height": 900})
+    page.goto(PAGE.as_uri())
+    ro = "document.getElementById('readout')"
+    page.focus('.reason[data-ev="timing"]')                       # keyboard focus lights the timing rows
+    assert page.evaluate(f"{ro}.dataset.ev") == "timing"
+    assert page.get_attribute('.reason[data-ev="timing"]', "aria-pressed") == "true"
+    page.click('.reason[data-ev="clicks"]')                       # a click pins a reason
+    page.mouse.move(5, 5)
+    assert page.evaluate(f"{ro}.dataset.ev") == "clicks"
+    page.click('.reason[data-ev="clicks"]')                       # a second click unpins it
+    page.focus("#start")                                          # moving focus away clears the highlight
+    assert page.evaluate(f"{ro}.dataset.ev || ''") == ""
+    assert not errors
+    ctx.close()
+
+
+def test_design_notes_are_never_published():
+    """DESIGN.md, PRODUCT.md and .impeccable/ are working files for us, not pages for visitors."""
+    config = (REPO / "_config.yml").read_text()
+    for name in ("DESIGN.md", "PRODUCT.md", ".impeccable/"):
+        assert f"- {name}" in config, name
+    assert "DESIGN" not in (REPO / "sitemap.xml").read_text()
